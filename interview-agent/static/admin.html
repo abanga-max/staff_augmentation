@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Interview Agent</title>
+<link rel="stylesheet" href="/static/style.css?v=15">
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar"></aside>
+
+<main class="main">
+ <div class="wrap">
+  <div id="mockBanner" class="banner" hidden>Mock mode is on (AI_MOCK=1). Questions and scores are fake. Set an OpenAI key and turn mock mode off for real use.</div>
+
+    <div class="hero">
+      <h1>Screen candidates, <span class="u">one link</span> away.</h1>
+      <p>Turn a job description into a scored first-round interview. Candidates answer on camera, and you review the results.</p>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <!-- 1. Create -->
+    <section class="card" id="createCard">
+      <h2><span class="step">1</span> New interview</h2>
+      <p class="muted" style="margin-top:-6px">Paste a job description. The AI drafts a role briefing, questions and a scoring guide, and you approve them before anything is sent.</p>
+      <form id="createForm">
+        <div class="row">
+          <div><label>Candidate name *</label><input name="candidate_name" required></div>
+          <div><label>Candidate email</label><input name="candidate_email" type="email"></div>
+          <div><label>Role title *</label><input name="role_title" required placeholder="e.g. Workday HCM Consultant"></div>
+        </div>
+        <label>Job description *</label>
+        <textarea name="job_description" rows="9" required minlength="30" placeholder="Paste the client's JD here"></textarea>
+        <div class="row">
+          <div><label>Seniority level</label><select name="seniority" id="seniority"></select></div>
+          <div style="grid-column:span 2"><label>&nbsp;</label><p class="muted" id="seniorityHint" style="margin:8px 0 0">Higher levels get harder questions and stricter scoring.</p></div>
+        </div>
+        <div class="row">
+          <div><label>Number of questions</label><input name="num_questions" type="number" min="1" max="15"></div>
+          <div><label>Thinking time (seconds)</label><input name="think_seconds" type="number" min="0" max="300"></div>
+          <div><label>Answer time (seconds)</label><input name="answer_seconds" type="number" min="15" max="600"></div>
+        </div>
+        <div class="actions">
+          <button class="primary big" type="submit" id="generateBtn"></button>
+          <span class="muted" id="createStatus"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- 2. Review -->
+    <section class="card" id="editCard" hidden>
+      <h2><span class="step">2</span> Review: <span id="editTitle" style="font-weight:600"></span></h2>
+
+      <h3>Role briefing</h3>
+      <p class="muted">Shown to the candidate before they start. Written by the AI from the JD. Check that it doesn't name the client or mention pay.</p>
+      <textarea id="briefing" rows="4"></textarea>
+
+      <h3 style="margin-top:22px">Candidate details to collect</h3>
+      <p class="muted">A short form before the questions. The answers are shown on the report and are <b>never scored</b>.</p>
+      <div id="detailsPicker" class="picker"></div>
+
+      <h3 style="margin-top:22px">Questions</h3>
+      <p class="muted">Edit anything the AI got wrong. The key points and red flags are the scoring guide: the candidate never sees them, and the AI uses them to score each answer.</p>
+      <div id="questionList"></div>
+      <div class="addbar">
+        <div class="addbar-ai">
+          <span><b>Add an AI question</b><br><span class="muted">Writes one new question on a topic not covered yet, at this interview's level.</span></span>
+          <select id="genType" style="width:auto">
+            <option value="experience">experience</option><option value="technical">technical</option>
+            <option value="scenario">scenario</option><option value="motivation">motivation</option>
+          </select>
+          <button type="button" id="genQ" class="primary"></button>
+        </div>
+        <button type="button" id="addQ" class="outline-y"></button>
+        <span class="muted" id="genStatus"></span>
+      </div>
+
+      <h3 style="margin-top:22px">Link</h3>
+      <div class="row"><div><label>Link expires after (days)</label><input id="expiryDays" type="number" min="1" max="60"></div><div></div><div></div></div>
+
+      <div class="actions">
+        <button type="button" class="primary big" id="publishBtn">Approve &amp; create link</button>
+        <button type="button" id="saveQ">Save changes</button>
+        <button type="button" id="closeEdit">Close</button>
+        <span class="muted" id="editStatus"></span>
+      </div>
+    </section>
+
+    <!-- 3. Invite -->
+    <section class="card" id="linkCard" hidden>
+      <h2><span class="step">3</span> Send to <span id="inviteName"></span></h2>
+      <p class="muted">Send this only after the candidate has said they're interested (on LinkedIn or a first call, for example).
+         Edit the message if needed, then paste it into LinkedIn, WhatsApp or email.</p>
+      <div class="row"><div><label>Your name (signature)</label><input id="recruiterName" placeholder="e.g. Priya, Talent Acquisition"></div><div></div></div>
+      <label>Message</label>
+      <textarea id="inviteText" rows="14"></textarea>
+      <div class="actions">
+        <button class="primary" id="copyInvite"></button>
+        <button id="copyLink">Copy link only</button>
+        <button id="closeInvite">Done</button>
+        <span class="muted" id="inviteExpiry"></span>
+      </div>
+    </section>
+
+    <section class="card" id="interviewsCard">
+      <div class="card-head">
+        <h2 id="listTitle">All interviews</h2>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input id="search" class="search" placeholder="Search candidate or role…">
+          <button id="refresh" class="sm"></button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Candidate</th><th>Stage</th><th>Score</th><th>Link expires</th><th></th></tr></thead>
+          <tbody id="list"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+ </div>
+</main>
+</div>
+
+<script src="/static/common.js?v=15"></script>
+<script>
+let current = null;      // interview being edited / invited
+let cfg = { defaults: {}, details_fields: [] };
+let rows = [], filter = "all";
+const $ = id => document.getElementById(id);
+const RECRUITER_KEY = "interviewAgentRecruiterName";
+
+const FILTERS = {
+  all:             { label: "All",             title: "All interviews",                 stages: null },
+  draft:           { label: "Draft",           title: "Drafts (questions not approved)", stages: ["draft"] },
+  sent:            { label: "Sent",            title: "Links sent, not started",         stages: ["sent"] },
+  in_progress:     { label: "In progress",     title: "In progress",                     stages: ["in_progress"] },
+  review:          { label: "Needs review",    title: "Needs review",                    stages: ["completed", "borderline", "failed"] },
+  recommended:     { label: "Recommended",     title: "Recommended",                     stages: ["recommended"] },
+  not_recommended: { label: "Not recommended", title: "Not recommended",                 stages: ["not_recommended"] },
+  expired:         { label: "Expired",         title: "Expired links",                   stages: ["expired"] },
+};
+const count = key => FILTERS[key].stages ? rows.filter(r => FILTERS[key].stages.includes(r.stage)).length : rows.length;
+
+// ---------- shell: one page, sidebar scrolls to sections ----------
+let activeNav = "new", lockNavUntil = 0;
+function drawSidebar() {
+  renderSidebar(filter === "review" && activeNav === "interviews" ? "review" : activeNav, `
+    <hr class="side-sep">
+    <div class="side-h">Pipeline stage</div>
+    <div class="chips">${Object.entries(FILTERS).map(([k, f]) =>
+      `<button class="chip ${filter === k ? "active" : ""}" onclick="setFilter('${k}')">${f.label}</button>`).join("")}</div>
+    <hr class="side-sep">
+    <div class="ai-pill ${cfg.ai_mock ? "mock" : ""}"><span class="dot"></span>${cfg.ai_mock ? "Mock AI (testing)" : `Live AI · ${esc(cfg.llm_model || "")}`}</div>
+    <div class="ai-pill" style="margin-top:6px">${icon("cam")} Camera ${cfg.camera_required ? "required" : "optional"}</div>
+    <div class="ai-pill" style="margin-top:6px">${icon("shield")} Camera checks ${cfg.proctoring ? "on" : "off"}</div>`);
+  const rv = document.querySelector('[data-count="review"]');
+  if (rv) { const n = count("review"); rv.hidden = !n; rv.textContent = n; }
+}
+
+function scrollToEl(el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+
+// Sidebar links (#new, #interviews, #review) scroll on this same page.
+function goTo(hash) {
+  const h = (hash || "").replace("#", "");
+  activeNav = h === "new" ? "new" : "interviews";
+  lockNavUntil = Date.now() + 1000;   // ignore the scroll watcher while smooth-scrolling
+  if (h === "review") { filter = "review"; renderList(); scrollToEl($("interviewsCard")); }
+  else if (h === "interviews") { if (filter === "review") filter = "all"; renderList(); scrollToEl($("interviewsCard")); }
+  else if (h === "new") { scrollToEl(!$("linkCard").hidden ? $("linkCard") : !$("editCard").hidden ? $("editCard") : $("createCard")); }
+  drawSidebar();
+}
+window.addEventListener("hashchange", () => goTo(location.hash));
+// Clicking a sidebar link always scrolls, even if it's the same link twice.
+document.addEventListener("click", e => {
+  const a = e.target.closest('a[href^="/admin#"]');
+  if (!a) return;
+  e.preventDefault();
+  const hash = a.getAttribute("href").slice(6);
+  history.replaceState(null, "", hash);
+  goTo(hash);
+});
+
+// Highlight the sidebar item for the section you're looking at.
+const watcher = new IntersectionObserver(entries => {
+  if (Date.now() < lockNavUntil) return;
+  for (const e of entries) if (e.isIntersecting) {
+    const next = e.target.id === "interviewsCard" ? "interviews" : "new";
+    if (next !== activeNav) { activeNav = next; drawSidebar(); }
+  }
+}, { rootMargin: "-40% 0px -50% 0px" });
+
+function setFilter(k) {
+  filter = k;
+  renderList();
+  drawSidebar();
+  scrollToEl($("interviewsCard"));
+}
+
+function goNew() { scrollToEl($("createCard")); setTimeout(() => $("createForm").candidate_name.focus({ preventScroll: true }), 400); }
+
+async function init() {
+  $("generateBtn").innerHTML = `${icon("doc")} Generate questions`;
+  $("addQ").innerHTML = `${icon("plus")} Add my own question`;
+  $("genQ").innerHTML = `${icon("plus")} Generate`;
+  $("copyInvite").innerHTML = `${icon("copy")} Copy message`;
+  $("refresh").innerHTML = `${icon("refresh")} Refresh`;
+  try {
+    cfg = await api("/api/admin/config");
+    $("mockBanner").hidden = !cfg.ai_mock;
+    const f = $("createForm");
+    f.num_questions.value = cfg.defaults.num_questions;
+    f.seniority.innerHTML = cfg.seniority_levels.map(l => `<option value="${esc(l.key)}">${esc(l.label)}</option>`).join("");
+    f.seniority.value = cfg.default_seniority;
+    f.think_seconds.value = cfg.defaults.think_seconds;
+    f.answer_seconds.value = cfg.defaults.answer_seconds;
+  } catch (e) { $("createStatus").textContent = e.message; }
+  try { $("recruiterName").value = localStorage.getItem(RECRUITER_KEY) || ""; } catch {}
+  drawSidebar();
+  ["createCard", "editCard", "linkCard", "interviewsCard"].forEach(id => watcher.observe($(id)));
+  await loadList();
+  if (location.hash) goTo(location.hash);
+}
+
+// ---------- list ----------
+async function loadList() {
+  try { rows = await api("/api/admin/interviews"); }
+  catch (e) { $("list").innerHTML = `<tr><td colspan="5" class="error">${esc(e.message)}</td></tr>`; return; }
+  drawSidebar();
+  renderList();
+}
+
+function renderTiles() {
+  const t = (onclick, ic, title, sub, active) => `
+    <button class="tile ${active ? "active" : ""}" onclick="${onclick}">
+      <div class="icon-tile">${icon(ic)}</div>
+      <div class="t-row"><div><div class="t-title">${title}</div><div class="t-num">${sub}</div></div>${icon("arrow", "i arrow")}</div>
+    </button>`;
+  const prog = count("sent") + count("in_progress");
+  $("tiles").innerHTML =
+    t("goNew()", "plus", "New interview from a JD", "Generate questions in seconds", false) +
+    t("setFilter('review')", "review", "Review completed interviews", `${count("review")} waiting`, filter === "review") +
+    t("setFilter('in_progress')", "send", "Track sent links", `${prog} open`, filter === "in_progress") +
+    t("setFilter('recommended')", "star", "Recommended candidates", `${count("recommended")} so far`, filter === "recommended");
+}
+
+function renderList() {
+  renderTiles();
+  const f = FILTERS[filter];
+  $("listTitle").textContent = f.title;
+  const q = $("search").value.trim().toLowerCase();
+  const shown = rows.filter(r => (!f.stages || f.stages.includes(r.stage)) &&
+    (!q || `${r.candidate_name} ${r.role_title}`.toLowerCase().includes(q)));
+  if (!shown.length) {
+    $("list").innerHTML = `<tr><td colspan="5"><div class="empty">${rows.length ? "No interviews match this filter." : "No interviews yet. Create one from a job description."}</div></td></tr>`;
+    return;
+  }
+  $("list").innerHTML = shown.map(r => {
+    const open = ["ready", "in_progress"].includes(r.status);
+    return `
+    <tr>
+      <td><div class="cand">${esc(r.candidate_name)}</div><div class="sub">${esc(r.role_title)}</div></td>
+      <td>${stageBadge(r.stage, r.stage_label)}</td>
+      <td>${r.overall_score != null ? `<b>${r.overall_score}</b><span class="muted"> / 10</span>` : "<span class='muted'>–</span>"}</td>
+      <td class="muted">${open ? fmtDate(r.expires_at) : "–"}</td>
+      <td><div class="row-actions">
+        ${r.status === "draft" ? `<button class="sm primary" onclick="openDraft(${r.id})">Review questions</button>` : ""}
+        ${["submitted", "evaluating", "evaluated", "failed", "in_progress"].includes(r.status) ? `<a href="/admin/report/${r.id}"><button class="sm ${r.status === "in_progress" ? "" : "primary"}">Report</button></a>` : ""}
+        ${open && r.stage !== "expired" ? `<button class="sm" onclick="openInvite(${r.id})">Invite message</button>` : ""}
+        ${open ? `<button class="sm" onclick="extendLink(${r.id})">Extend</button>` : ""}
+        <button class="sm danger" onclick="removeInterview(${r.id}, '${esc(r.candidate_name)}')">Delete</button>
+      </div></td>
+    </tr>`;
+  }).join("");
+}
+$("search").addEventListener("input", renderList);
+$("refresh").onclick = loadList;
+
+// ---------- create ----------
+$("createForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target;
+  const body = Object.fromEntries(new FormData(f));
+  ["num_questions", "think_seconds", "answer_seconds"].forEach(k => body[k] = Number(body[k]));
+  const level = (cfg.seniority_levels.find(l => l.key === body.seniority) || {}).label || "";
+  $("generateBtn").disabled = true;
+  $("createStatus").textContent = `Generating ${level ? level + " level " : ""}questions from the job description…`;
+  try {
+    const iv = await api("/api/admin/interviews", { method: "POST", body: JSON.stringify(body) });
+    f.reset();
+    f.num_questions.value = cfg.defaults.num_questions; f.think_seconds.value = cfg.defaults.think_seconds; f.answer_seconds.value = cfg.defaults.answer_seconds;
+    f.seniority.value = cfg.default_seniority;
+    $("createStatus").textContent = "";
+    showEditor(iv);
+    loadList();
+  } catch (e) { $("createStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  $("generateBtn").disabled = false;
+});
+
+// ---------- review ----------
+async function openDraft(id) { showEditor(await api(`/api/admin/interviews/${id}`)); }
+
+function showEditor(interview) {
+  current = interview;
+  $("linkCard").hidden = true;
+  $("editCard").hidden = false;
+  const lvl = (cfg.seniority_levels.find(l => l.key === (interview.seniority || cfg.default_seniority)) || {}).label;
+  $("editTitle").textContent = `${interview.candidate_name} · ${interview.role_title}${lvl ? " · " + lvl : ""}`;
+  $("genStatus").textContent = "";
+  $("briefing").value = interview.briefing || "";
+  $("expiryDays").value = cfg.defaults.expiry_days;
+  const enabled = new Set(interview.details_fields || []);
+  $("detailsPicker").innerHTML = cfg.details_fields.map(f => `
+    <label class="check">
+      <input type="checkbox" value="${esc(f.key)}" ${enabled.has(f.key) ? "checked" : ""}>
+      <span>${esc(f.label)}${f.hint ? `<br><span class="muted">${esc(f.hint)}</span>` : ""}</span>
+    </label>`).join("");
+  $("questionList").innerHTML = "";
+  interview.questions.forEach(q => addQuestionCard({
+    text: q.text, category: q.category, key_points: q.guide.key_points, red_flags: q.guide.red_flags,
+    think_seconds: q.think_seconds, answer_seconds: q.answer_seconds,
+  }));
+  scrollToEl($("editCard"));
+}
+
+function addQuestionCard(q) {
+  const div = document.createElement("div");
+  div.className = "qedit";
+  div.innerHTML = `
+    <div class="head"><b class="qnum"></b>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select class="category" style="width:auto">
+          ${["technical", "experience", "scenario", "motivation"].map(c => `<option ${c === q.category ? "selected" : ""}>${c}</option>`).join("")}
+        </select>
+        <button type="button" class="sm danger" title="Remove">✕</button>
+      </div>
+    </div>
+    <label>Question</label><textarea class="text" rows="2">${esc(q.text)}</textarea>
+    <div class="cols">
+      <div><label>Key points a strong answer covers (one per line)</label><textarea class="key_points" rows="4">${esc((q.key_points || []).join("\n"))}</textarea></div>
+      <div><label>Red flags (one per line)</label><textarea class="red_flags" rows="4">${esc((q.red_flags || []).join("\n"))}</textarea></div>
+    </div>
+    <div class="row">
+      <div><label>Thinking time (s)</label><input class="think_seconds" type="number" min="0" max="300" value="${q.think_seconds}"></div>
+      <div><label>Answer time (s)</label><input class="answer_seconds" type="number" min="15" max="600" value="${q.answer_seconds}"></div>
+    </div>`;
+  div.querySelector("button.danger").onclick = () => { div.remove(); renumber(); };
+  $("questionList").appendChild(div);
+  renumber();
+}
+
+function renumber() {
+  document.querySelectorAll("#questionList .qnum").forEach((el, i) => el.textContent = `Question ${i + 1}`);
+}
+
+function collectDraft() {
+  const lines = s => s.split("\n").map(x => x.trim()).filter(Boolean);
+  return {
+    briefing: $("briefing").value,
+    details_fields: [...document.querySelectorAll("#detailsPicker input:checked")].map(i => i.value),
+    questions: [...document.querySelectorAll("#questionList .qedit")].map(d => ({
+      text: d.querySelector(".text").value.trim(),
+      category: d.querySelector(".category").value,
+      key_points: lines(d.querySelector(".key_points").value),
+      red_flags: lines(d.querySelector(".red_flags").value),
+      think_seconds: Number(d.querySelector(".think_seconds").value),
+      answer_seconds: Number(d.querySelector(".answer_seconds").value),
+    })),
+  };
+}
+
+async function saveDraft() {
+  current = await api(`/api/admin/interviews/${current.id}`, { method: "PUT", body: JSON.stringify(collectDraft()) });
+}
+
+$("addQ").onclick = () => addQuestionCard({ text: "", category: "technical", key_points: [], red_flags: [],
+  think_seconds: cfg.defaults.think_seconds, answer_seconds: cfg.defaults.answer_seconds });
+
+// One extra AI question of the chosen type. It appears as a normal editable card; nothing is saved until Save / Approve.
+$("genQ").onclick = async () => {
+  const cards = [...document.querySelectorAll("#questionList .qedit")];
+  if (cards.length >= 15) { $("genStatus").innerHTML = `<span class="error">An interview can have at most 15 questions.</span>`; return; }
+  const type = $("genType").value;
+  const last = cards[cards.length - 1];
+  $("genQ").disabled = true;
+  $("genStatus").textContent = `Writing a new ${type} question…`;
+  try {
+    const q = await api(`/api/admin/interviews/${current.id}/questions/generate`, { method: "POST", body: JSON.stringify({
+      category: type, existing: cards.map(d => d.querySelector(".text").value.trim()).filter(Boolean) }) });
+    // Use the same timings as the questions already on screen.
+    if (last) { q.think_seconds = Number(last.querySelector(".think_seconds").value); q.answer_seconds = Number(last.querySelector(".answer_seconds").value); }
+    addQuestionCard(q);
+    const added = document.querySelector("#questionList .qedit:last-child");
+    added.classList.add("new");
+    added.scrollIntoView({ behavior: "smooth", block: "center" });
+    $("genStatus").textContent = "Added at the end. Check it, then press Save changes.";
+  } catch (e) { $("genStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  $("genQ").disabled = false;
+};
+
+$("saveQ").onclick = async () => {
+  try { await saveDraft(); $("editStatus").textContent = "Saved."; loadList(); }
+  catch (e) { $("editStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+};
+
+$("publishBtn").onclick = async () => {
+  try {
+    await saveDraft();
+    const interview = await api(`/api/admin/interviews/${current.id}/publish`, {
+      method: "POST", body: JSON.stringify({ expiry_days: Number($("expiryDays").value) }),
+    });
+    $("editCard").hidden = true;
+    $("editStatus").textContent = "";
+    showInvite(interview);
+    loadList();
+  } catch (e) { $("editStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+};
+
+$("closeEdit").onclick = () => { $("editCard").hidden = true; current = null; };
+
+// ---------- invite ----------
+async function openInvite(id) { showInvite(await api(`/api/admin/interviews/${id}`)); }
+
+function inviteMessage(iv) {
+  const first = iv.candidate_name.trim().split(/\s+/)[0];
+  const signer = $("recruiterName").value.trim() || "[Your name]";
+  const deadline = new Date(iv.expires_at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const devices = cfg.camera_required ? "a working microphone and camera" : "a working microphone";
+  return `Hi ${first},
+
+Thank you for your interest in the ${iv.role_title} role. As the next step, please complete a short screening interview using this link:
+
+${iv.link}
+
+- It has ${iv.questions.length} questions and takes about ${iv.estimated_minutes} minutes.
+- Each question appears on screen and you answer out loud, so you'll need ${devices}. There's no typing.
+- A laptop or desktop with Chrome or Edge, in a quiet place, works best.
+- You can listen back to each answer and re-record it before moving on. Once you move to the next question, you can't go back.${cfg.proctoring ? `
+- The interview runs in full screen. Automated camera checks note things like another person or a phone in view; a recruiter reviews these and they don't affect your score.` : ""}
+- Your answers are reviewed by our recruitment team, with AI assistance.
+- If you need an accommodation, just reply to this message before starting.
+
+Please complete it by ${deadline}. If you have any questions, just reply to this message.
+
+Best regards,
+${signer}`;
+}
+
+function showInvite(iv) {
+  current = iv;
+  $("editCard").hidden = true;
+  $("linkCard").hidden = false;
+  $("inviteName").textContent = iv.candidate_name;
+  $("inviteText").value = inviteMessage(iv);
+  $("inviteExpiry").textContent = `Link expires ${fmtDate(iv.expires_at, true)}`;
+  scrollToEl($("linkCard"));
+}
+
+$("recruiterName").addEventListener("input", () => {
+  try { localStorage.setItem(RECRUITER_KEY, $("recruiterName").value); } catch {}
+  if (current && current.status !== "draft") $("inviteText").value = inviteMessage(current);
+});
+$("copyInvite").onclick = () => copyText($("inviteText").value, "Message copied.");
+$("copyLink").onclick = () => copyText(current.link, "Link copied.");
+$("closeInvite").onclick = () => { $("linkCard").hidden = true; current = null; };
+
+async function extendLink(id) {
+  const days = prompt("Extend the link for how many days from now?", cfg.defaults.expiry_days);
+  if (days === null) return;
+  try {
+    const iv = await api(`/api/admin/interviews/${id}/extend`, { method: "POST", body: JSON.stringify({ days: Number(days) }) });
+    loadList();
+    showInvite(iv);
+  } catch (e) { alert(e.message); }
+}
+
+// ---------- misc ----------
+function copyText(t, done) {
+  navigator.clipboard.writeText(t).then(() => alert(done), () => prompt("Copy this:", t));
+}
+
+async function removeInterview(id, name) {
+  if (!confirm(`Delete the interview for ${name}? This permanently deletes its recordings and report.`)) return;
+  try { await api(`/api/admin/interviews/${id}`, { method: "DELETE" }); loadList(); }
+  catch (e) { alert(e.message); }
+}
+
+init();
+</script>
+</body>
+</html>

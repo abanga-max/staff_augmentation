@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interview Report – AI Interview Agent</title>
+<link rel="stylesheet" href="/static/style.css?v=15">
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="main">
+  <div class="wrap">
+    <div class="topbar noprint"><a href="/admin" style="text-decoration:none"><button id="backBtn"></button></a></div>
+    <div id="root"><section class="card"><p class="muted">Loading…</p></section></div>
+  </div>
+</main>
+</div>
+
+<script src="/static/common.js?v=15"></script>
+<script>
+const id = location.pathname.split("/").pop();
+let pollId = null;
+renderSidebar("interviews");
+document.getElementById("backBtn").innerHTML = `${icon("back")} All interviews`;
+
+async function load() {
+  let iv;
+  try { iv = await api(`/api/admin/interviews/${id}`); }
+  catch (e) { return document.getElementById("root").innerHTML = `<section class="card error">${esc(e.message)}</section>`; }
+
+  clearTimeout(pollId);
+  if (["submitted", "evaluating"].includes(iv.status)) pollId = setTimeout(load, 4000);
+  render(iv);
+}
+
+function render(iv) {
+  const r = iv.report;
+  const header = `
+    <section class="card">
+      <div class="card-head" style="margin-bottom:0">
+        <div>
+          <div class="page-title" style="margin:0">${esc(iv.candidate_name)}</div>
+          <div class="muted">${esc(iv.role_title)} · ${esc(iv.candidate_email || "no email")}
+            · submitted ${esc((iv.submitted_at || "–").replace("T", " ").slice(0, 16))}</div>
+        </div>
+        <div class="noprint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          ${stageBadge(iv.stage, iv.stage_label)}
+          ${["submitted", "evaluated", "failed", "in_progress"].includes(iv.status) ? `<button class="sm" onclick="reEvaluate()">${icon("refresh")} ${iv.status === "in_progress" ? "Evaluate now (candidate did not finish)" : "Re-run evaluation"}</button>` : ""}
+          ${r ? `<button class="sm" onclick="print()">${icon("print")} Print / PDF</button>` : ""}
+        </div>
+      </div>
+      ${iv.status === "failed" ? `<p class="error">Evaluation failed: ${esc(iv.error)}</p>` : ""}
+      ${["submitted", "evaluating"].includes(iv.status) ? `<p class="muted">Transcribing and scoring answers… this page refreshes automatically.</p>` : ""}
+      ${iv.status === "in_progress" ? `<p class="muted">The candidate has answered ${iv.questions.filter(q => q.answer).length} of ${iv.questions.length} questions so far.</p>` : ""}
+    </section>`;
+
+  const defs = iv.details_field_defs || [];
+  const details = !defs.length ? "" : `
+    <section class="card">
+      <h2>Candidate details</h2>
+      ${iv.details_answers ? `
+        <table>${defs.map(f => `<tr><th style="width:45%;text-transform:none;font-size:13px;letter-spacing:0">${esc(f.label)}</th><td>${esc(iv.details_answers[f.key] ?? "–")}</td></tr>`).join("")}</table>
+        <p class="muted">Provided by the candidate on a form. Not part of the score.</p>`
+        : `<p class="muted">Not submitted yet.</p>`}
+    </section>`;
+
+  if (!r) { document.getElementById("root").innerHTML = header + details; return; }
+
+  const summary = `
+    <section class="card">
+      <div class="cols">
+        <div class="score-panel">
+          <div class="muted">Overall score</div>
+          <div class="score-big">${r.overall_score}<span style="font-size:22px;color:var(--ink-muted)"> / 10</span></div>
+          <div style="margin:10px 0"><span class="badge ${REC_CLASS[r.recommendation] || ""}">${esc(r.recommendation_label)}</span></div>
+          <p style="margin-bottom:0">${esc(r.summary)}</p>
+        </div>
+        <div>
+          <h3>Strengths</h3><ul class="tight">${(r.strengths || []).map(s => `<li>${esc(s)}</li>`).join("") || "<li class='muted'>None noted</li>"}</ul>
+          <h3 style="margin-top:14px">Concerns</h3><ul class="tight">${(r.concerns || []).map(s => `<li>${esc(s)}</li>`).join("") || "<li class='muted'>None noted</li>"}</ul>
+        </div>
+      </div>
+      ${r.follow_up_questions?.length ? `<h3 style="margin-top:20px">Suggested follow-up questions for the next round</h3>
+        <ul class="tight">${r.follow_up_questions.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
+      ${r.integrity_flags?.length ? `<h3 style="margin-top:20px">Flags for recruiter review</h3>
+        <div class="flags"><ul class="tight">${r.integrity_flags.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
+        Flags are for context only. They do not change the score.</div>` : ""}
+      <p class="muted" style="margin-top:18px">AI-assisted evaluation based only on the content of the spoken answers. Video is recorded for recruiter review, and the camera checks only flag moments to look at. Neither affects the score. A recruiter should review the recordings before making a decision.</p>
+    </section>`;
+
+  const g = r.integrity;
+  const integrity = !g ? "" : `
+    <section class="card">
+      <div class="card-head"><h2 style="margin:0">Integrity review</h2><span class="badge ${g.badge}" style="font-size:13px">${esc(g.label)}</span></div>
+      ${g.counts.length ? `<div class="ichips">${g.counts.map(c => `<span class="ichip ${c.serious ? "serious" : ""}"><b>${c.count}×</b> ${esc(c.label)}</span>`).join("")}</div>`
+        : `<p class="muted">${g.checked ? "Nothing was flagged during the answers." : "The camera checks didn't run for this interview (older interview, or the candidate's device couldn't start them)."}</p>`}
+      <p class="muted" style="margin-top:12px">Automated checks that ran in the candidate's browser during their answers: eye direction, head position, people and phones in view,
+        voice without lip movement, silence, background noise, full screen, copy/paste and window focus. Webcam-based checks are approximate:
+        glasses, lighting and looking away to think can all trigger them. <b>They don't change the score.</b> Click a moment under each answer to watch it in the recording.</p>
+    </section>`;
+
+  const token = encodeURIComponent(adminToken());
+  const media = q => !q.answer_id ? "" : q.has_video
+    ? `<video id="vid-${q.position}" controls preload="auto" src="/api/admin/answers/${q.answer_id}/video?admin_token=${token}"></video>`
+    : `<audio controls preload="none" src="/api/admin/answers/${q.answer_id}/audio?admin_token=${token}" style="width:100%"></audio>`;
+  const questions = `
+    <section class="card">
+      <h2>Answers</h2>
+      ${r.questions.map(q => `
+        <div class="qreport">
+          <div class="card-head" style="margin-bottom:4px;align-items:flex-start">
+            <h3 style="margin:0;max-width:85%">Q${q.position}. ${esc(q.question)}</h3>
+            <span class="badge ${q.score >= 7 ? "ok" : q.score >= 4 ? "warn" : "bad"}" style="font-size:14px">${q.score} / 10</span>
+          </div>
+          <div class="muted">${esc(q.category)}${q.duration_seconds ? ` · answered in ${Math.round(q.duration_seconds)}s` : ""}</div>
+          <div class="${q.has_video ? "media-row" : ""}">
+            ${q.has_video ? `<div>${media(q)}</div>` : ""}
+            <div>
+              <p>${esc(q.reasoning)}</p>
+              <div class="cols">
+                <div><b>Covered</b><ul class="tight">${q.covered.map(s => `<li>${esc(s)}</li>`).join("") || "<li class='muted'>–</li>"}</ul></div>
+                <div><b>Missed</b><ul class="tight">${q.missed.map(s => `<li>${esc(s)}</li>`).join("") || "<li class='muted'>–</li>"}</ul></div>
+              </div>
+            </div>
+          </div>
+          ${q.red_flags.length ? `<p><b>Red flags:</b> ${q.red_flags.map(esc).join("; ")}</p>` : ""}
+          ${q.flags.length ? `<p class="muted">⚑ ${q.flags.map(esc).join(" · ")}</p>` : ""}
+          ${timeline(q, token)}
+          ${!q.has_video ? `<div style="margin:8px 0">${media(q)}</div>` : ""}
+          <details><summary>Transcript</summary><div class="transcript">${esc(q.transcript || "(no answer)")}</div></details>
+        </div>`).join("")}
+    </section>`;
+
+  document.getElementById("root").innerHTML = header + summary + integrity + details + questions;
+}
+
+function timeline(q, token) {
+  const evs = q.proctor_events || [];
+  if (!q.answer_id) return "";
+  if (!evs.length) return q.proctor_status === "ready" ? `<p class="muted">✓ Camera checks: nothing flagged during this answer.</p>` : "";
+  const fmt = t => t == null ? "" : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  const chips = evs.map(e => {
+    const seekable = q.has_video && e.t != null && e.type !== "noisy";
+    const txt = `${e.t != null && e.type !== "noisy" ? fmt(e.t) + " · " : ""}${esc(e.label)}${e.d >= 1 ? ` (${Math.round(e.d)}s)` : ""}`;
+    return seekable ? `<button class="tchip ${SERIOUS.has(e.type) ? "serious" : ""}" onclick="seek(${q.position}, ${e.t})">▶ ${txt}</button>`
+                    : `<span class="tchip ${SERIOUS.has(e.type) ? "serious" : ""}">${txt}</span>`;
+  }).join("");
+  const snaps = evs.filter(e => e.snap != null).map(e => `
+    <figure class="snap"><img loading="lazy" alt="" src="/api/admin/answers/${q.answer_id}/snapshot/${e.snap}?admin_token=${token}">
+      <figcaption>${fmt(e.t)} · ${esc(e.label)}</figcaption></figure>`).join("");
+  return `<div class="timeline"><div class="muted" style="margin-bottom:6px"><b>Camera check moments</b></div>${chips}
+    ${snaps ? `<div class="snaps">${snaps}</div>` : ""}</div>`;
+}
+const SERIOUS = new Set(["multiple_faces", "phone", "voice_no_lips"]);
+
+function seek(position, t) {
+  const v = document.getElementById(`vid-${position}`);
+  if (!v) return;
+  v.scrollIntoView({ behavior: "smooth", block: "center" });
+  const go = () => { try { v.currentTime = Math.max(0, t - 1); v.play(); } catch {} };
+  if (v.readyState >= 1) go(); else v.addEventListener("loadedmetadata", go, { once: true });
+}
+
+async function reEvaluate() {
+  if (!confirm("Run the transcription and scoring again?")) return;
+  try { await api(`/api/admin/interviews/${id}/evaluate`, { method: "POST" }); load(); }
+  catch (e) { alert(e.message); }
+}
+
+load();
+</script>
+</body>
+</html>
