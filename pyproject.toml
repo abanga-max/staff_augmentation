@@ -12,4 +12,4 @@ select = ["E", "F", "I", "B"]
 ignore = ["E501"]
 
 [tool.pytest.ini_options]
-testpaths = ["interview-agent/tests"]
+testpaths = ["aman/interview-agent/tests"]
