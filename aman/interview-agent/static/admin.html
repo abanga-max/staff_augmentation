@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Interview Agent</title>
-<link rel="stylesheet" href="/static/style.css?v=15">
+<link rel="stylesheet" href="/static/style.css?v=16">
 </head>
 <body>
 <div class="app">
@@ -56,9 +56,6 @@
       <p class="muted">Shown to the candidate before they start. Written by the AI from the JD. Check that it doesn't name the client or mention pay.</p>
       <textarea id="briefing" rows="4"></textarea>
 
-      <h3 style="margin-top:22px">Candidate details to collect</h3>
-      <p class="muted">A short form before the questions. The answers are shown on the report and are <b>never scored</b>.</p>
-      <div id="detailsPicker" class="picker"></div>
 
       <h3 style="margin-top:22px">Questions</h3>
       <p class="muted">Edit anything the AI got wrong. The key points and red flags are the scoring guide: the candidate never sees them, and the AI uses them to score each answer.</p>
@@ -122,7 +119,7 @@
 </main>
 </div>
 
-<script src="/static/common.js?v=15"></script>
+<script src="/static/common.js?v=16"></script>
 <script>
 let current = null;      // interview being edited / invited
 let cfg = { defaults: {}, details_fields: [] };
@@ -309,12 +306,6 @@ function showEditor(interview) {
   $("genStatus").textContent = "";
   $("briefing").value = interview.briefing || "";
   $("expiryDays").value = cfg.defaults.expiry_days;
-  const enabled = new Set(interview.details_fields || []);
-  $("detailsPicker").innerHTML = cfg.details_fields.map(f => `
-    <label class="check">
-      <input type="checkbox" value="${esc(f.key)}" ${enabled.has(f.key) ? "checked" : ""}>
-      <span>${esc(f.label)}${f.hint ? `<br><span class="muted">${esc(f.hint)}</span>` : ""}</span>
-    </label>`).join("");
   $("questionList").innerHTML = "";
   interview.questions.forEach(q => addQuestionCard({
     text: q.text, category: q.category, key_points: q.guide.key_points, red_flags: q.guide.red_flags,
@@ -357,7 +348,7 @@ function collectDraft() {
   const lines = s => s.split("\n").map(x => x.trim()).filter(Boolean);
   return {
     briefing: $("briefing").value,
-    details_fields: [...document.querySelectorAll("#detailsPicker input:checked")].map(i => i.value),
+    details_fields: [],   // the pre-interview details form is turned off
     questions: [...document.querySelectorAll("#questionList .qedit")].map(d => ({
       text: d.querySelector(".text").value.trim(),
       category: d.querySelector(".category").value,
