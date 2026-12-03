@@ -1,0 +1,42 @@
+[
+  {
+    "jd_id": "sample-001",
+    "role_title": "Workday HCM Consultant",
+    "job_description": "We are looking for a Workday HCM Consultant to support enterprise clients through implementation and post go-live support. You will configure Core HCM, business processes, supervisory organizations, security groups and compensation, lead requirement-gathering workshops with HR stakeholders, build EIBs and support integrations, run testing cycles, and support data conversion and go-live. Requirements: 3+ years of hands-on Workday HCM configuration, at least one full-cycle implementation, strong knowledge of business process and security configuration, and excellent communication with client stakeholders. Workday certification preferred.",
+    "company": null,
+    "location": "Toronto, ON (Hybrid)",
+    "employment_type": "contract",
+    "seniority": "intermediate",
+    "source": "sample"
+  },
+  {
+    "jd_id": "sample-002",
+    "role_title": "Senior Network Engineer – Hybrid Cloud",
+    "job_description": "Design, implement and support secure, highly available network connectivity between on-premises data centres and multiple cloud environments (Azure and AWS). Responsibilities include site-to-site VPN and ExpressRoute/Direct Connect design, firewall policy (Palo Alto or Fortinet), routing (BGP, OSPF), network segmentation for PCI DSS compliance, monitoring, incident response and documentation. You will work closely with security, cloud and application teams. Requirements: 6+ years in enterprise networking, hands-on Azure and AWS networking, strong firewall and routing skills, experience in regulated environments. CCNP or equivalent preferred.",
+    "company": null,
+    "location": "Remote (Canada)",
+    "employment_type": "full_time",
+    "seniority": "senior",
+    "source": "sample"
+  },
+  {
+    "jd_id": "sample-003",
+    "role_title": "Junior Data Analyst",
+    "job_description": "Join our analytics team as a Junior Data Analyst. You will clean and prepare data, write SQL queries, build dashboards in Power BI, and present findings to business teams. You will help automate recurring reports and check data quality. Requirements: degree or diploma in a quantitative field, working knowledge of SQL and Excel, some exposure to Power BI or Tableau, basic Python is a plus, and clear communication. Internship or co-op experience in analytics is an asset.",
+    "company": null,
+    "location": "Mississauga, ON",
+    "employment_type": "full_time",
+    "seniority": "junior",
+    "source": "sample"
+  },
+  {
+    "jd_id": "sample-004",
+    "role_title": "Account Executive – Enterprise Identity Governance",
+    "job_description": "Full-time Account Executive role selling enterprise identity governance and administration (IGA) solutions to large organizations in Canada. You will own the full sales cycle from prospecting to close, build relationships with CISOs, CIOs and IT leaders, run discovery and value-based presentations, work with solution engineers on demos and proofs of concept, manage a forecast in the CRM, and negotiate multi-year contracts. Requirements: 5+ years of enterprise SaaS sales, a track record of meeting quota, experience selling security or identity solutions, and comfort with long, multi-stakeholder deal cycles.",
+    "company": null,
+    "location": "Toronto, ON",
+    "employment_type": "full_time",
+    "seniority": "senior",
+    "source": "sample"
+  }
+]
