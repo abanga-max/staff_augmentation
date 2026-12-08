@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block public %}
+<div class="login-shell">
+  <section class="login-brand">
+    <img src="{{ url_for('static', filename='img/logo-light.png') }}" alt="Logo" class="logo">
+    <h1>Find the right people for every role, <span>faster.</span></h1>
+    <ul>
+      <li><i class="bi bi-check-lg"></i> Paste a JD and get ranked candidates in seconds</li>
+      <li><i class="bi bi-check-lg"></i> One searchable database of internal and sourced profiles</li>
+      <li><i class="bi bi-check-lg"></i> AI scoring with strengths, gaps and screening questions</li>
+      <li><i class="bi bi-check-lg"></i> Post jobs and collect applications on your careers page</li>
+    </ul>
+  </section>
+  <section class="login-form-wrap">
+    <div class="login-form">
+      <div class="mb-4">
+        <div class="small fw-semibold text-uppercase" style="letter-spacing:.08em;color:var(--muted)">{{ app_name }}</div>
+        <h2 class="fw-bold mt-1 mb-1" style="font-size:1.75rem">Welcome back</h2>
+        <div class="text-muted">Sign in to your account to continue.</div>
+      </div>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}<div class="alert alert-{{ cat if cat != 'message' else 'info' }} py-2">{{ msg }}</div>{% endfor %}
+      {% endwith %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label" for="username">Username</label>
+          <input name="username" id="username" class="form-control" required autofocus autocomplete="username">
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="password">Password</label>
+          <div class="input-group">
+            <input name="password" id="password" type="password" class="form-control" required autocomplete="current-password">
+            <button class="btn btn-outline-secondary" type="button" id="togglePw" aria-label="Show password"><i class="bi bi-eye"></i></button>
+          </div>
+        </div>
+        <div class="form-check mb-4">
+          <input class="form-check-input" type="checkbox" name="remember" id="remember">
+          <label class="form-check-label" for="remember">Keep me signed in</label>
+        </div>
+        <button class="btn btn-primary w-100 py-2">Sign in <i class="bi bi-arrow-right ms-1"></i></button>
+      </form>
+      <div class="text-muted small text-center mt-4">Admins and Talent Acquisition specialists sign in here.<br>Need an account? Ask your administrator.</div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('togglePw').addEventListener('click', e => {
+  const pw = document.getElementById('password'), show = pw.type === 'password';
+  pw.type = show ? 'text' : 'password';
+  e.currentTarget.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+});
+</script>
+{% endblock %}

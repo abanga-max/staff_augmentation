@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<source>
+  <publisher>{{ brand or 'Careers' }}</publisher>
+  <publisherurl>{{ public_url('careers.index') }}</publisherurl>
+  <lastBuildDate>{{ now.strftime('%a, %d %b %Y %H:%M:%S GMT') }}</lastBuildDate>
+{% for j in jobs %}
+  <job>
+    <title>{{ j.title }}</title>
+    <date>{{ (j.published_at or j.created_at).strftime('%a, %d %b %Y %H:%M:%S GMT') }}</date>
+    <referencenumber>{{ j.id }}</referencenumber>
+    <url>{{ public_url('careers.job', job_id=j.id) }}</url>
+    <company>{{ j.company_name or brand or '' }}</company>
+    <city>{{ j.location or '' }}</city>
+    <description>{{ j.description }}</description>
+    <jobtype>{{ j.employment_type or '' }}</jobtype>
+    <experience>{{ experience_text(j) or '' }}</experience>
+    <category>{{ j.department or '' }}</category>
+    <skills>{{ j.required_skills or '' }}</skills>
+  </job>
+{% endfor %}
+</source>
