@@ -8,11 +8,9 @@ Adds Aman's interview builder to that app without changing its code:
 
 The AI work and the candidate's camera interview stay in the AI Interview Agent (aman/jd-interview-agent).
 
-Turn it on in the host app (one line, after the app is created):
+Switched on at the end of create_app() in app/__init__.py.
 
-    import interview_plugin; interview_plugin.register(app)
-
-Settings (environment or app.config): INTERVIEW_AGENT_URL (e.g. http://localhost:8020), and if the agent uses
+Settings (config.py / .env): INTERVIEW_AGENT_URL (e.g. http://localhost:8020), and if the agent uses
 them, INTERVIEW_AGENT_KEY (= agent's INTEGRATION_KEY) and INTERVIEW_AGENT_ADMIN_TOKEN (= agent's ADMIN_TOKEN).
 """
 import os

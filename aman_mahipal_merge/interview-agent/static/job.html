@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screening Interview</title>
+<link rel="stylesheet" href="/static/style.css?v=17">
+</head>
+<body>
+<header class="cand-top">
+  <div class="brand" id="brand"></div>
+</header>
+<main class="stage">
+  <section class="card" id="vLoading"><p class="muted">Loading…</p></section>
+  <section class="card" id="vMessage" hidden><h2 id="msgTitle"></h2><p id="msgText"></p></section>
+
+  <section class="card" id="vStart" hidden>
+    <div class="q-count">Screening interview</div>
+    <h1 class="welcome-h" id="role"></h1>
+    <div class="job-meta" id="meta"></div>
+    <p style="font-size:16px">A short interview for this role: <b id="count"></b> questions, about <b id="minutes"></b> minutes.
+      Each question appears on screen and you answer out loud<span id="camNote">, on camera</span>. There's no typing.</p>
+
+    <form id="startForm" autocomplete="on">
+      <div class="row">
+        <div><label for="name">Your full name *</label><input id="name" name="name" autocomplete="name" required maxlength="200"></div>
+        <div><label for="email">Your email *</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="200"></div>
+      </div>
+      <p class="muted" style="margin-top:4px">We use these to send your results to the recruiting team. If you started earlier, use the same email to carry on where you left off.</p>
+      <div class="actions">
+        <button class="primary big" type="submit" id="startBtn">Continue</button>
+        <span class="error" id="startError"></span>
+      </div>
+    </form>
+  </section>
+  <div class="trust" id="trust"></div>
+</main>
+
+<script src="/static/common.js?v=17"></script>
+<script>
+const token = location.pathname.split("/").pop();
+const $ = id => document.getElementById(id);
+const views = ["vLoading", "vMessage", "vStart"];
+const show = v => views.forEach(x => $(x).hidden = x !== v);
+const message = (title, text) => { $("msgTitle").textContent = title; $("msgText").textContent = text; show("vMessage"); };
+
+$("brand").outerHTML = `<div class="brand">${LOGO}<div><div class="name">AI Interview Agent</div></div></div>`;
+$("trust").innerHTML = `${icon("shield")} Your answers are scored on what you say only. A recruiter makes the final decision.`;
+
+async function call(path, opts = {}) {
+  const res = await fetch(`/api/job/${token}${path}`, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.detail || `Error ${res.status}`), { status: res.status });
+  return data;
+}
+
+async function init() {
+  let job;
+  try { job = await call(""); }
+  catch (e) { return message("Link not valid", "This interview link is not valid. Please check the link or contact the recruiting team."); }
+  document.title = `${job.role_title} – Screening Interview`;
+  if (job.closed) return message("This interview has closed", `The interview for ${job.role_title} is no longer taking candidates.`);
+  if (!job.open) return message("This interview isn't open yet", `The interview for ${job.role_title} is still being prepared. Please check back soon.`);
+  $("role").textContent = job.role_title;
+  $("meta").innerHTML = [job.location, ({ full_time: "Full-time", part_time: "Part-time", contract: "Contract" })[job.employment_type] || job.employment_type]
+    .filter(Boolean).map(m => `<span class="chip">${esc(m)}</span>`).join("");
+  $("count").textContent = job.total_questions;
+  $("minutes").textContent = job.estimated_minutes;
+  $("camNote").hidden = !job.camera_required;
+  show("vStart");
+  $("name").focus();
+}
+
+$("startForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("startBtn").disabled = true;
+  $("startError").textContent = "";
+  try {
+    const r = await call("/start", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ candidate_name: $("name").value.trim(), candidate_email: $("email").value.trim() }) });
+    location.href = r.link;
+  } catch (e) {
+    $("startError").textContent = e.status === 422 ? "Please check your name and email." : e.message;
+    $("startBtn").disabled = false;
+  }
+});
+
+init();
+</script>
+</body>
+</html>

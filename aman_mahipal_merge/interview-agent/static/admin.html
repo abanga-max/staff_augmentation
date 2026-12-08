@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Interview Agent</title>
+<link rel="stylesheet" href="/static/style.css?v=17">
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar"></aside>
+
+<main class="main">
+ <div class="wrap">
+  <div id="mockBanner" class="banner" hidden>Mock mode is on (AI_MOCK=1). Questions and scores are fake. Set an OpenAI key and turn mock mode off for real use.</div>
+
+    <div class="hero">
+      <h1>Every job, <span class="u">one interview</span>.</h1>
+      <p>Each JD from the job board gets its own AI interview. Approve the questions once, and every candidate who clicks that job takes it.</p>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <!-- 1. Jobs -->
+    <section class="card" id="jobsCard">
+      <div class="card-head">
+        <h2 style="margin:0"><span class="step">1</span> Jobs</h2>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input id="jobSearch" class="search" placeholder="Search jobs…">
+          <button id="addJobBtn" class="sm"></button>
+        </div>
+      </div>
+      <p class="muted">JDs sent by the job board (sample JDs for now). Generate the questions for a job, review them, then make it live.
+        The job's link is the same for every candidate.</p>
+
+      <form id="jobForm" class="jobform" hidden>
+        <h3 style="margin-top:0">Add a JD by hand</h3>
+        <div class="row">
+          <div><label>Role title *</label><input name="role_title" required placeholder="e.g. Workday HCM Consultant"></div>
+          <div><label>Location</label><input name="location" placeholder="e.g. Toronto, ON / Remote"></div>
+          <div><label>Type</label><select name="employment_type"><option value="">–</option><option value="full_time">Full-time</option><option value="contract">Contract</option><option value="part_time">Part-time</option></select></div>
+        </div>
+        <label>Job description *</label>
+        <textarea name="job_description" rows="7" required minlength="30" placeholder="Paste the JD here"></textarea>
+        <div class="row"><div><label>Seniority level</label><select name="seniority" class="seniority"></select></div><div></div><div></div></div>
+        <div class="actions"><button class="primary" type="submit">Add job</button><button type="button" id="cancelJob">Cancel</button><span class="muted" id="jobFormStatus"></span></div>
+      </form>
+
+      <details class="gen-defaults">
+        <summary class="muted">Question settings used when generating (<span id="genSummary"></span>)</summary>
+        <div class="row" style="margin-top:8px">
+          <div><label>Number of questions</label><input id="numQ" type="number" min="1" max="15"></div>
+          <div><label>Thinking time (seconds)</label><input id="thinkS" type="number" min="0" max="300"></div>
+          <div><label>Answer time (seconds)</label><input id="answerS" type="number" min="15" max="600"></div>
+        </div>
+      </details>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Job</th><th>Level</th><th>Interview</th><th>Candidates</th><th></th></tr></thead>
+          <tbody id="jobList"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. Review -->
+    <section class="card" id="editCard" hidden>
+      <h2><span class="step">2</span> Review: <span id="editTitle" style="font-weight:600"></span></h2>
+      <div class="row">
+        <div><label>Seniority level</label><select id="editSeniority" class="seniority"></select></div>
+        <div style="grid-column:span 2"><label>&nbsp;</label>
+          <button type="button" id="regenBtn"></button> <span class="muted" id="regenStatus"></span></div>
+      </div>
+      <p class="muted" id="liveNote" hidden>This interview is live. Saved changes apply to candidates who start from now on.</p>
+
+      <h3>Role briefing</h3>
+      <p class="muted">Shown to the candidate before they start. Written by the AI from the JD. Check that it doesn't name the client or mention pay.</p>
+      <textarea id="briefing" rows="4"></textarea>
+
+
+      <h3 style="margin-top:22px">Questions</h3>
+      <p class="muted">Edit anything the AI got wrong. The key points and red flags are the scoring guide: the candidate never sees them, and the AI uses them to score each answer.</p>
+      <div id="questionList"></div>
+      <div class="addbar">
+        <div class="addbar-ai">
+          <span><b>Add an AI question</b><br><span class="muted">Writes one new question on a topic not covered yet, at this interview's level.</span></span>
+          <select id="genType" style="width:auto">
+            <option value="experience">experience</option><option value="technical">technical</option>
+            <option value="scenario">scenario</option><option value="motivation">motivation</option>
+          </select>
+          <button type="button" id="genQ" class="primary"></button>
+        </div>
+        <button type="button" id="addQ" class="outline-y"></button>
+        <span class="muted" id="genStatus"></span>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="primary big" id="publishBtn">Approve &amp; make live</button>
+        <button type="button" id="saveQ">Save changes</button>
+        <button type="button" id="closeEdit">Close</button>
+        <span class="muted" id="editStatus"></span>
+      </div>
+    </section>
+
+    <!-- 3. Share -->
+    <section class="card" id="linkCard" hidden>
+      <h2><span class="step">3</span> Live: <span id="shareRole"></span></h2>
+      <p class="muted">The job board's "Take interview" button opens this link (it reads it from <code>GET /api/jobs/{jd_id}</code>).
+        You can also share it yourself. Every candidate uses the same link and enters their own name and email.</p>
+      <label>Candidate link</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="shareLink" readonly style="flex:1 1 320px"><button class="primary" id="copyLink"></button>
+        <a id="openLink" target="_blank" rel="noopener"><button type="button">Open</button></a></div>
+      <div class="actions"><button id="closeInvite">Done</button></div>
+    </section>
+
+    <section class="card" id="interviewsCard">
+      <div class="card-head">
+        <h2 id="listTitle" style="margin:0">Candidates</h2>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span id="jobFilterNote"></span>
+          <input id="search" class="search" placeholder="Search candidate or role…">
+          <button id="refresh" class="sm"></button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Candidate</th><th>Stage</th><th>Score</th><th>Started</th><th></th></tr></thead>
+          <tbody id="list"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+ </div>
+</main>
+</div>
+
+<script src="/static/common.js?v=17"></script>
+<script>
+let current = null;      // job being reviewed / shared
+let cfg = { defaults: {}, seniority_levels: [] };
+let rows = [], jobs = [], filter = "all", jobFilter = null;
+const $ = id => document.getElementById(id);
+const SETTINGS_KEY = "jdAgentGenSettings";
+
+const FILTERS = {
+  all:             { label: "All",             title: "All candidates",          stages: null },
+  sent:            { label: "Not started",     title: "Opened, not started",     stages: ["sent"] },
+  in_progress:     { label: "In progress",     title: "In progress",             stages: ["in_progress"] },
+  review:          { label: "Needs review",    title: "Needs review",            stages: ["completed", "borderline", "failed"] },
+  recommended:     { label: "Recommended",     title: "Recommended",             stages: ["recommended"] },
+  not_recommended: { label: "Not recommended", title: "Not recommended",         stages: ["not_recommended"] },
+  expired:         { label: "Expired",         title: "Didn't finish in time",   stages: ["expired"] },
+};
+const count = key => FILTERS[key].stages ? rows.filter(r => FILTERS[key].stages.includes(r.stage)).length : rows.length;
+const JOB_STATUS = {
+  needs_questions: ["Needs questions", "warn"],
+  in_review:       ["In review", "warn"],
+  live:            ["Live", "ok"],
+  closed:          ["Closed", ""],
+};
+const levelLabel = k => (cfg.seniority_levels.find(l => l.key === k) || {}).label || k || "–";
+const TYPE_LABEL = { full_time: "Full-time", part_time: "Part-time", contract: "Contract" };
+
+// ---------- shell: one page, sidebar scrolls to sections ----------
+let activeNav = "new", lockNavUntil = 0;
+function drawSidebar() {
+  renderSidebar(filter === "review" && activeNav === "interviews" ? "review" : activeNav, `
+    <hr class="side-sep">
+    <div class="side-h">Candidate stage</div>
+    <div class="chips">${Object.entries(FILTERS).map(([k, f]) =>
+      `<button class="chip ${filter === k ? "active" : ""}" onclick="setFilter('${k}')">${f.label}</button>`).join("")}</div>
+    <hr class="side-sep">
+    <div class="ai-pill ${cfg.ai_mock ? "mock" : ""}"><span class="dot"></span>${cfg.ai_mock ? "Mock AI (testing)" : `Live AI · ${esc(cfg.llm_model || "")}`}</div>
+    <div class="ai-pill" style="margin-top:6px">${icon("cam")} Camera ${cfg.camera_required ? "required" : "optional"}</div>
+    <div class="ai-pill" style="margin-top:6px">${icon("shield")} Camera checks ${cfg.proctoring ? "on" : "off"}</div>`);
+  const rv = document.querySelector('[data-count="review"]');
+  if (rv) { const n = count("review"); rv.hidden = !n; rv.textContent = n; }
+}
+
+function scrollToEl(el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+
+function goTo(hash) {
+  const h = (hash || "").replace("#", "");
+  activeNav = h === "new" ? "new" : "interviews";
+  lockNavUntil = Date.now() + 1000;
+  if (h === "review") { filter = "review"; renderList(); scrollToEl($("interviewsCard")); }
+  else if (h === "interviews") { if (filter === "review") filter = "all"; renderList(); scrollToEl($("interviewsCard")); }
+  else if (h === "new") { scrollToEl(!$("linkCard").hidden ? $("linkCard") : !$("editCard").hidden ? $("editCard") : $("jobsCard")); }
+  drawSidebar();
+}
+window.addEventListener("hashchange", () => goTo(location.hash));
+document.addEventListener("click", e => {
+  const a = e.target.closest('a[href^="/admin#"]');
+  if (!a) return;
+  e.preventDefault();
+  const hash = a.getAttribute("href").slice(6);
+  history.replaceState(null, "", hash);
+  goTo(hash);
+});
+
+const watcher = new IntersectionObserver(entries => {
+  if (Date.now() < lockNavUntil) return;
+  for (const e of entries) if (e.isIntersecting) {
+    const next = e.target.id === "interviewsCard" ? "interviews" : "new";
+    if (next !== activeNav) { activeNav = next; drawSidebar(); }
+  }
+}, { rootMargin: "-40% 0px -50% 0px" });
+
+function setFilter(k) { filter = k; renderList(); drawSidebar(); scrollToEl($("interviewsCard")); }
+
+// ---------- start ----------
+function genSettings() {
+  return { num_questions: Number($("numQ").value), think_seconds: Number($("thinkS").value), answer_seconds: Number($("answerS").value) };
+}
+function showGenSummary() {
+  const g = genSettings();
+  $("genSummary").textContent = `${g.num_questions} questions · ${g.think_seconds}s to think · ${g.answer_seconds}s to answer`;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(g)); } catch {}
+}
+
+async function init() {
+  $("addJobBtn").innerHTML = `${icon("plus")} Add a JD`;
+  $("addQ").innerHTML = `${icon("plus")} Add my own question`;
+  $("genQ").innerHTML = `${icon("plus")} Generate`;
+  $("regenBtn").innerHTML = `${icon("refresh")} Regenerate all questions`;
+  $("copyLink").innerHTML = `${icon("copy")} Copy link`;
+  $("refresh").innerHTML = `${icon("refresh")} Refresh`;
+  try {
+    cfg = await api("/api/admin/config");
+    $("mockBanner").hidden = !cfg.ai_mock;
+    document.querySelectorAll("select.seniority").forEach(sel =>
+      sel.innerHTML = cfg.seniority_levels.map(l => `<option value="${esc(l.key)}">${esc(l.label)}</option>`).join(""));
+    $("jobForm").seniority.value = cfg.default_seniority;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); } catch {}
+    $("numQ").value = saved.num_questions || cfg.defaults.num_questions;
+    $("thinkS").value = saved.think_seconds ?? cfg.defaults.think_seconds;
+    $("answerS").value = saved.answer_seconds || cfg.defaults.answer_seconds;
+    showGenSummary();
+  } catch (e) { $("jobList").innerHTML = `<tr><td colspan="5" class="error">${esc(e.message)}</td></tr>`; }
+  ["numQ", "thinkS", "answerS"].forEach(id => $(id).addEventListener("change", showGenSummary));
+  drawSidebar();
+  ["jobsCard", "editCard", "linkCard", "interviewsCard"].forEach(id => watcher.observe($(id)));
+  await Promise.all([loadJobs(), loadList()]);
+  if (location.hash) goTo(location.hash);
+}
+
+// ---------- jobs ----------
+async function loadJobs() {
+  try { jobs = await api("/api/admin/jobs"); }
+  catch (e) { $("jobList").innerHTML = `<tr><td colspan="5" class="error">${esc(e.message)}</td></tr>`; return; }
+  renderJobs();
+  renderTiles();
+}
+
+function renderJobs() {
+  const q = $("jobSearch").value.trim().toLowerCase();
+  const shown = jobs.filter(j => !q || `${j.role_title} ${j.location || ""} ${j.jd_id}`.toLowerCase().includes(q));
+  if (!shown.length) {
+    $("jobList").innerHTML = `<tr><td colspan="5"><div class="empty">${jobs.length ? "No jobs match your search." : "No jobs yet. They arrive from the job board, or add one by hand."}</div></td></tr>`;
+    return;
+  }
+  $("jobList").innerHTML = shown.map(j => {
+    const [label, cls] = JOB_STATUS[j.status] || [j.status, ""];
+    const meta = [j.location, TYPE_LABEL[j.employment_type] || j.employment_type].filter(Boolean).join(" · ");
+    const nq = (j.questions || []).length;
+    return `
+    <tr>
+      <td><div class="cand">${esc(j.role_title)}</div><div class="sub">${esc(meta || j.jd_id)}</div></td>
+      <td class="muted">${esc(levelLabel(j.seniority))}</td>
+      <td><span class="badge ${cls}">${esc(label)}</span>${nq ? `<div class="sub">${nq} questions · ~${j.estimated_minutes} min</div>` : ""}</td>
+      <td>${j.candidates_started ? `<a href="#" onclick="showCandidates(${j.id});return false">${j.candidates_completed} done / ${j.candidates_started} started</a>` : "<span class='muted'>–</span>"}</td>
+      <td><div class="row-actions">
+        ${j.status === "needs_questions" ? `<button class="sm primary" onclick="generateFor(${j.id}, this)">Generate questions</button>` : ""}
+        ${j.status === "in_review" ? `<button class="sm primary" onclick="openJob(${j.id})">Review questions</button>` : ""}
+        ${["live", "closed"].includes(j.status) ? `<button class="sm" onclick="openJob(${j.id})">Edit questions</button>` : ""}
+        ${j.status === "live" ? `<button class="sm" onclick="openShare(${j.id})">Link</button><button class="sm" onclick="closeJob(${j.id})">Close</button>` : ""}
+        ${j.status === "closed" ? `<button class="sm" onclick="publishJob(${j.id})">Reopen</button>` : ""}
+      </div></td>
+    </tr>`;
+  }).join("");
+}
+$("jobSearch").addEventListener("input", renderJobs);
+
+async function generateFor(id, btn) {
+  btn.disabled = true;
+  btn.textContent = "Generating…";
+  try {
+    const job = await api(`/api/admin/jobs/${id}/generate`, { method: "POST", body: JSON.stringify(genSettings()) });
+    await loadJobs();
+    showEditor(job);
+  } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = "Generate questions"; }
+}
+
+$("addJobBtn").onclick = () => { $("jobForm").hidden = false; $("jobForm").role_title.focus(); };
+$("cancelJob").onclick = () => { $("jobForm").hidden = true; $("jobForm").reset(); };
+$("jobForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const body = Object.fromEntries(new FormData(ev.target));
+  Object.keys(body).forEach(k => { if (body[k] === "") delete body[k]; });
+  try {
+    await api("/api/admin/jobs", { method: "POST", body: JSON.stringify(body) });
+    ev.target.reset(); ev.target.hidden = true; ev.target.seniority.value = cfg.default_seniority;
+    $("jobFormStatus").textContent = "";
+    loadJobs();
+  } catch (e) { $("jobFormStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+});
+
+async function closeJob(id) {
+  if (!confirm("Close this interview? New candidates won't be able to start it. People already in the middle can finish.")) return;
+  try { await api(`/api/admin/jobs/${id}/close`, { method: "POST" }); loadJobs(); } catch (e) { alert(e.message); }
+}
+async function publishJob(id) {
+  try { const job = await api(`/api/admin/jobs/${id}/publish`, { method: "POST" }); loadJobs(); showShare(job); } catch (e) { alert(e.message); }
+}
+
+// ---------- review ----------
+async function openJob(id) { showEditor(await api(`/api/admin/jobs/${id}`)); }
+
+function showEditor(job) {
+  current = job;
+  $("linkCard").hidden = true;
+  $("editCard").hidden = false;
+  $("editTitle").textContent = job.role_title;
+  $("editSeniority").value = job.seniority || cfg.default_seniority;
+  $("liveNote").hidden = job.status !== "live";
+  $("publishBtn").textContent = job.status === "live" ? "Save & keep live" : "Approve & make live";
+  $("genStatus").textContent = ""; $("regenStatus").textContent = ""; $("editStatus").textContent = "";
+  $("briefing").value = job.briefing || "";
+  $("questionList").innerHTML = "";
+  (job.questions || []).forEach(q => addQuestionCard(q));
+  scrollToEl($("editCard"));
+}
+
+function addQuestionCard(q) {
+  const div = document.createElement("div");
+  div.className = "qedit";
+  div.innerHTML = `
+    <div class="head"><b class="qnum"></b>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select class="category" style="width:auto">
+          ${["technical", "experience", "scenario", "motivation"].map(c => `<option ${c === q.category ? "selected" : ""}>${c}</option>`).join("")}
+        </select>
+        <button type="button" class="sm danger" title="Remove">✕</button>
+      </div>
+    </div>
+    <label>Question</label><textarea class="text" rows="2">${esc(q.text)}</textarea>
+    <div class="cols">
+      <div><label>Key points a strong answer covers (one per line)</label><textarea class="key_points" rows="4">${esc((q.key_points || []).join("\n"))}</textarea></div>
+      <div><label>Red flags (one per line)</label><textarea class="red_flags" rows="4">${esc((q.red_flags || []).join("\n"))}</textarea></div>
+    </div>
+    <div class="row">
+      <div><label>Thinking time (s)</label><input class="think_seconds" type="number" min="0" max="300" value="${q.think_seconds}"></div>
+      <div><label>Answer time (s)</label><input class="answer_seconds" type="number" min="15" max="600" value="${q.answer_seconds}"></div>
+    </div>`;
+  div.querySelector("button.danger").onclick = () => { div.remove(); renumber(); };
+  $("questionList").appendChild(div);
+  renumber();
+}
+
+function renumber() {
+  document.querySelectorAll("#questionList .qnum").forEach((el, i) => el.textContent = `Question ${i + 1}`);
+}
+
+function collectDraft() {
+  const lines = s => s.split("\n").map(x => x.trim()).filter(Boolean);
+  return {
+    briefing: $("briefing").value,
+    seniority: $("editSeniority").value,
+    questions: [...document.querySelectorAll("#questionList .qedit")].map(d => ({
+      text: d.querySelector(".text").value.trim(),
+      category: d.querySelector(".category").value,
+      key_points: lines(d.querySelector(".key_points").value),
+      red_flags: lines(d.querySelector(".red_flags").value),
+      think_seconds: Number(d.querySelector(".think_seconds").value),
+      answer_seconds: Number(d.querySelector(".answer_seconds").value),
+    })),
+  };
+}
+
+async function saveDraft() {
+  current = await api(`/api/admin/jobs/${current.id}`, { method: "PUT", body: JSON.stringify(collectDraft()) });
+}
+
+$("regenBtn").onclick = async () => {
+  const live = current.status === "live";
+  if (!confirm(`Replace all questions with a new set at ${levelLabel($("editSeniority").value)} level?` +
+               (live ? " The interview goes back to review (not live) until you approve it again." : ""))) return;
+  $("regenBtn").disabled = true;
+  $("regenStatus").textContent = "Writing new questions…";
+  try {
+    const job = await api(`/api/admin/jobs/${current.id}/generate`, { method: "POST",
+      body: JSON.stringify({ ...genSettings(), seniority: $("editSeniority").value }) });
+    showEditor(job);
+    $("regenStatus").textContent = "New questions ready to review.";
+    loadJobs();
+  } catch (e) { $("regenStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  $("regenBtn").disabled = false;
+};
+
+$("addQ").onclick = () => addQuestionCard({ text: "", category: "technical", key_points: [], red_flags: [],
+  think_seconds: Number($("thinkS").value), answer_seconds: Number($("answerS").value) });
+
+// One extra AI question of the chosen type. It appears as a normal editable card; nothing is saved until Save / Approve.
+$("genQ").onclick = async () => {
+  const cards = [...document.querySelectorAll("#questionList .qedit")];
+  if (cards.length >= 15) { $("genStatus").innerHTML = `<span class="error">An interview can have at most 15 questions.</span>`; return; }
+  const type = $("genType").value;
+  const last = cards[cards.length - 1];
+  $("genQ").disabled = true;
+  $("genStatus").textContent = `Writing a new ${type} question…`;
+  try {
+    const q = await api(`/api/admin/jobs/${current.id}/questions/generate`, { method: "POST", body: JSON.stringify({
+      category: type, existing: cards.map(d => d.querySelector(".text").value.trim()).filter(Boolean) }) });
+    if (last) { q.think_seconds = Number(last.querySelector(".think_seconds").value); q.answer_seconds = Number(last.querySelector(".answer_seconds").value); }
+    addQuestionCard(q);
+    const added = document.querySelector("#questionList .qedit:last-child");
+    added.classList.add("new");
+    added.scrollIntoView({ behavior: "smooth", block: "center" });
+    $("genStatus").textContent = "Added at the end. Check it, then press Save changes.";
+  } catch (e) { $("genStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  $("genQ").disabled = false;
+};
+
+$("saveQ").onclick = async () => {
+  try { await saveDraft(); $("editStatus").textContent = "Saved."; loadJobs(); }
+  catch (e) { $("editStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+};
+
+$("publishBtn").onclick = async () => {
+  try {
+    await saveDraft();
+    const job = current.status === "live" ? current : await api(`/api/admin/jobs/${current.id}/publish`, { method: "POST" });
+    $("editCard").hidden = true;
+    loadJobs();
+    showShare(job);
+  } catch (e) { $("editStatus").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+};
+
+$("closeEdit").onclick = () => { $("editCard").hidden = true; current = null; };
+
+// ---------- share ----------
+async function openShare(id) { showShare(await api(`/api/admin/jobs/${id}`)); }
+function showShare(job) {
+  current = job;
+  $("editCard").hidden = true;
+  $("linkCard").hidden = false;
+  $("shareRole").textContent = job.role_title;
+  $("shareLink").value = job.link;
+  $("openLink").href = job.link;
+  scrollToEl($("linkCard"));
+}
+$("copyLink").onclick = () => copyText($("shareLink").value, "Link copied.");
+$("closeInvite").onclick = () => { $("linkCard").hidden = true; current = null; };
+
+// ---------- candidates ----------
+async function loadList() {
+  try { rows = await api("/api/admin/interviews"); }
+  catch (e) { $("list").innerHTML = `<tr><td colspan="5" class="error">${esc(e.message)}</td></tr>`; return; }
+  drawSidebar();
+  renderList();
+}
+
+function renderTiles() {
+  const t = (onclick, ic, title, sub, active) => `
+    <button class="tile ${active ? "active" : ""}" onclick="${onclick}">
+      <div class="icon-tile">${icon(ic)}</div>
+      <div class="t-row"><div><div class="t-title">${title}</div><div class="t-num">${sub}</div></div>${icon("arrow", "i arrow")}</div>
+    </button>`;
+  const todo = jobs.filter(j => ["needs_questions", "in_review"].includes(j.status)).length;
+  const live = jobs.filter(j => j.status === "live").length;
+  $("tiles").innerHTML =
+    t("scrollToEl($('jobsCard'))", "doc", "Jobs to prepare", `${todo} need questions or review`, false) +
+    t("scrollToEl($('jobsCard'))", "send", "Live interviews", `${live} jobs open`, false) +
+    t("setFilter('review')", "review", "Review completed interviews", `${count("review")} waiting`, filter === "review") +
+    t("setFilter('recommended')", "star", "Recommended candidates", `${count("recommended")} so far`, filter === "recommended");
+}
+
+function showCandidates(jobId) { jobFilter = jobId; filter = "all"; renderList(); drawSidebar(); scrollToEl($("interviewsCard")); }
+function clearJobFilter() { jobFilter = null; renderList(); }
+
+function renderList() {
+  renderTiles();
+  const f = FILTERS[filter];
+  const job = jobs.find(j => j.id === jobFilter);
+  $("listTitle").textContent = f.title;
+  $("jobFilterNote").innerHTML = job ? `<span class="filter-note">${esc(job.role_title)} <button class="sm" onclick="clearJobFilter()">✕</button></span>` : "";
+  const q = $("search").value.trim().toLowerCase();
+  const shown = rows.filter(r => (!f.stages || f.stages.includes(r.stage)) && (!jobFilter || r.job_id === jobFilter) &&
+    (!q || `${r.candidate_name} ${r.candidate_email || ""} ${r.role_title}`.toLowerCase().includes(q)));
+  if (!shown.length) {
+    $("list").innerHTML = `<tr><td colspan="5"><div class="empty">${rows.length ? "No candidates match this filter." : "No candidates yet. They appear here when someone opens a live job's link."}</div></td></tr>`;
+    return;
+  }
+  $("list").innerHTML = shown.map(r => `
+    <tr>
+      <td><div class="cand">${esc(r.candidate_name)}</div><div class="sub">${esc(r.role_title)}${r.candidate_email ? " · " + esc(r.candidate_email) : ""}</div></td>
+      <td>${stageBadge(r.stage, r.stage_label)}</td>
+      <td>${r.overall_score != null ? `<b>${r.overall_score}</b><span class="muted"> / 10</span>` : "<span class='muted'>–</span>"}</td>
+      <td class="muted">${fmtDate(r.created_at)}</td>
+      <td><div class="row-actions">
+        ${["submitted", "evaluating", "evaluated", "failed", "in_progress"].includes(r.status) ? `<a href="/admin/report/${r.id}"><button class="sm ${r.status === "in_progress" ? "" : "primary"}">Report</button></a>` : ""}
+        <button class="sm danger" onclick="removeInterview(${r.id}, '${esc(r.candidate_name).replace(/'/g, "&#39;")}')">Delete</button>
+      </div></td>
+    </tr>`).join("");
+}
+$("search").addEventListener("input", renderList);
+$("refresh").onclick = () => { loadList(); loadJobs(); };
+
+// ---------- misc ----------
+function copyText(t, done) {
+  navigator.clipboard.writeText(t).then(() => alert(done), () => prompt("Copy this:", t));
+}
+
+async function removeInterview(id, name) {
+  if (!confirm(`Delete ${name}'s interview? This permanently deletes their recordings and report.`)) return;
+  try { await api(`/api/admin/interviews/${id}`, { method: "DELETE" }); loadList(); loadJobs(); }
+  catch (e) { alert(e.message); }
+}
+
+init();
+</script>
+</body>
+</html>

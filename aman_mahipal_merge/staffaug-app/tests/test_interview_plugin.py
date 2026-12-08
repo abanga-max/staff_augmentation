@@ -15,11 +15,11 @@ from pathlib import Path
 
 import requests
 
-HERE = Path(__file__).resolve().parents[1]
-REPO = HERE.parents[1]
-sys.path[:0] = [str(REPO / "mahipal"), str(HERE)]
+HERE = Path(__file__).resolve().parents[1]          # staffaug-app
+AGENT_DIR = HERE.parent / "interview-agent"
+sys.path.insert(0, str(HERE))
 
-from config import Config  # noqa: E402  (Mahipal's)
+from config import Config  # noqa: E402
 
 
 def _free_port():
@@ -48,7 +48,6 @@ from app import create_app  # noqa: E402
 from app.extensions import db  # noqa: E402
 from app.models import Candidate, JobDescription, MatchResult  # noqa: E402
 
-import interview_plugin  # noqa: E402
 
 
 class PluginTest(unittest.TestCase):
@@ -59,7 +58,7 @@ class PluginTest(unittest.TestCase):
                "PUBLIC_BASE_URL": AGENT}
         cls.agent = subprocess.Popen([os.environ.get("AGENT_PYTHON", "python"), "-m", "uvicorn", "app.main:app",
                                       "--host", "127.0.0.1", "--port", str(PORT)],
-                                     cwd=REPO / "aman" / "jd-interview-agent", env=env,
+                                     cwd=AGENT_DIR, env=env,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(60):
             try:
@@ -70,7 +69,7 @@ class PluginTest(unittest.TestCase):
         else:
             cls.agent.kill()
             raise unittest.SkipTest("Couldn't start the interview agent")
-        cls.app = interview_plugin.register(create_app(TestConfig))
+        cls.app = create_app(TestConfig)
         cls.c = cls.app.test_client()
         cls.c.post("/login", data={"username": "admin", "password": "Admin12345"})
 

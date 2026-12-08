@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import skills, score_badge, csrf %}
+{% block title %}{{ cand.full_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    <h3 class="page-title mb-0">{{ cand.full_name }}</h3>
+    <div class="text-muted">{{ cand.current_title or '' }}{% if cand.current_company %} @ {{ cand.current_company }}{% endif %}</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <form method="post" action="{{ url_for('candidates.set_status', cand_id=cand.id) }}" class="d-flex gap-1">{{ csrf() }}
+      <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+        {% for s in statuses %}<option {{ 'selected' if cand.status==s }}>{{ s }}</option>{% endfor %}</select>
+    </form>
+    <a href="{{ url_for('candidates.edit', cand_id=cand.id) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+    {% if cand.resume_filename %}<a href="{{ url_for('candidates.resume', cand_id=cand.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-earmark-arrow-down"></i> Resume</a>{% endif %}
+    {% if current_user.is_admin %}
+    <form method="post" action="{{ url_for('candidates.delete', cand_id=cand.id) }}" onsubmit="return confirm('Delete this candidate permanently?');">{{ csrf() }}
+      <button class="btn btn-sm btn-outline-danger">Delete</button></form>
+    {% endif %}
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card p-3">
+      <dl class="row mb-0 small">
+        <dt class="col-5">Email</dt><dd class="col-7">{{ cand.email or '—' }}</dd>
+        <dt class="col-5">Phone</dt><dd class="col-7">{{ cand.phone or '—' }}</dd>
+        <dt class="col-5">Location</dt><dd class="col-7">{{ cand.location or '—' }}</dd>
+        <dt class="col-5">Experience</dt><dd class="col-7">{{ ('%g' % cand.total_experience) ~ ' years' if cand.total_experience is not none else '—' }}</dd>
+        <dt class="col-5">Education</dt><dd class="col-7">{{ cand.education or '—' }}</dd>
+        <dt class="col-5">Notice period</dt><dd class="col-7">{{ cand.notice_period or '—' }}</dd>
+        <dt class="col-5">CTC (current / expected)</dt><dd class="col-7">{{ cand.current_ctc or '—' }} / {{ cand.expected_ctc or '—' }}</dd>
+        <dt class="col-5">Source</dt><dd class="col-7">{{ source_label(cand.source) }}</dd>
+        <dt class="col-5">LinkedIn</dt><dd class="col-7">{% if cand.linkedin_url %}<a href="{{ cand.linkedin_url }}" target="_blank" rel="noopener">Open profile</a>{% else %}—{% endif %}</dd>
+        <dt class="col-5">Other profile</dt><dd class="col-7">{% if cand.profile_url %}<a href="{{ cand.profile_url }}" target="_blank" rel="noopener">Open</a>{% else %}—{% endif %}</dd>
+        <dt class="col-5">Added</dt><dd class="col-7">{{ cand.created_at.strftime('%d %b %Y') }}{% if cand.created_by %} by {{ cand.created_by.full_name }}{% endif %}</dd>
+      </dl>
+    </div>
+    <div class="card p-3 mt-3"><h6 class="fw-bold">Skills</h6>{{ skills(cand.skill_list) or '—' }}</div>
+    {% if cand.summary %}<div class="card p-3 mt-3"><h6 class="fw-bold">Summary</h6><div class="small" style="white-space:pre-line">{{ cand.summary }}</div></div>{% endif %}
+  </div>
+  <div class="col-lg-7">
+    <div class="card p-3">
+      <h6 class="fw-bold">Matched job descriptions</h6>
+      {% if matches %}
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Score</th><th>JD</th><th>Stage</th><th>Assessment</th></tr></thead>
+        <tbody>{% for m in matches %}
+          <tr><td>{{ score_badge(m.score) }}{% if m.ai_score is not none %}<div><span class="badge ai-badge"><i class="bi bi-stars"></i> AI</span></div>{% endif %}</td>
+            <td><a href="{{ url_for('jobs.detail', job_id=m.job_id) }}">{{ m.job.title }}</a></td>
+            <td>{{ m.stage }}</td>
+            <td class="small">{% if m.ai_summary %}<b>{{ m.ai_verdict }}.</b> {{ m.ai_summary }}
+              {% if m.ai_gap_list %}<div class="text-danger mt-1">Gaps: {{ m.ai_gap_list|join('; ') }}</div>{% endif %}
+              {% else %}{{ skills(m.missing_list, 'miss') }}{% endif %}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      {% else %}<div class="text-muted small">Not matched to any JD yet. Run a search from a JD to score this candidate.</div>{% endif %}
+    </div>
+    {% if cand.resume_text %}
+    <div class="card p-3 mt-3"><h6 class="fw-bold">Resume text</h6>
+      <pre class="small mb-0" style="white-space:pre-wrap;max-height:420px;overflow:auto">{{ cand.resume_text }}</pre></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

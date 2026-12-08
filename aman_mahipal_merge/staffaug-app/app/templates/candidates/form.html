@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}{{ 'Edit candidate' if cand else 'Add candidate' }}{% endblock %}
+{% macro val(field) -%}{{ form.get(field) if form.get(field) is not none else ((cand[field] if cand and cand[field] is not none else '')) }}{%- endmacro %}
+{% macro filled(field) -%}{{ 'from-resume' if resume_token and form.get(field) not in (none, '') }}{%- endmacro %}
+{% block content %}
+<h3 class="page-title mb-3">{{ 'Edit ' ~ cand.full_name if cand else 'Add candidate' }}</h3>
+
+{% if not cand and not resume_token %}
+<!-- Step 1: create from resume -->
+<form method="post" action="{{ url_for('candidates.from_resume') }}" enctype="multipart/form-data" class="card p-4 mb-3" id="resumeForm">{{ csrf() }}
+  <div class="row g-3 align-items-center">
+    <div class="col-lg-7">
+      <h5 class="fw-bold mb-1"><i class="bi bi-file-earmark-person"></i> Create from resume</h5>
+      <p class="text-muted small mb-2">Upload any resume and we'll fill in the candidate details for you to check: name, contact details, current role and company, location, experience, skills, education, notice period, CTC, links and a summary.</p>
+      <div class="small">
+        {% if ai_resume.on %}<span class="badge ai-badge"><i class="bi bi-stars"></i> AI reading on ({{ ai_resume.provider }})</span>
+          {% if ai_resume.scanned %}<span class="badge ai-badge">scanned resumes too</span>{% endif %}
+        {% else %}<span class="text-muted"><i class="bi bi-cpu"></i> Built-in reader.{% if current_user.is_admin %} For better results on unusual layouts and scanned resumes, turn on AI resume reading in <a href="{{ url_for('admin.ai_settings') }}">AI Matching</a>.{% endif %}</span>{% endif %}
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <label class="dropzone w-100" id="dropzone">
+        <input type="file" name="resume" accept="{{ accept }}" required class="d-none" id="resumeInput">
+        <i class="bi bi-cloud-arrow-up fs-2 text-primary"></i>
+        <div class="fw-semibold" id="dzText">Drop a resume here or click to choose</div>
+        <div class="small text-muted">{{ formats }}</div>
+      </label>
+      <input type="hidden" name="source" value="internal" id="srcHidden">
+      <button class="btn btn-primary w-100 mt-2" id="readBtn" disabled><span class="spinner-border spinner-border-sm d-none"></span> Read resume</button>
+    </div>
+  </div>
+</form>
+<div class="text-center text-muted small mb-3">or fill in the details manually</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="card p-4" action="{{ url_for('candidates.edit', cand_id=cand.id) if cand else url_for('candidates.new_candidate') }}">{{ csrf() }}
+  {% if resume_token %}
+  <input type="hidden" name="resume_token" value="{{ resume_token }}">
+  <div class="alert alert-success py-2 small mb-3">
+    <i class="bi bi-check-circle"></i> Read <b>{{ resume_name }}</b>: {{ found }} field{{ '' if found == 1 else 's' }} filled in (highlighted). Please check them, then click <b>Add candidate</b>. The resume will be attached.
+  </div>
+  {% for n in notes or [] %}<div class="alert alert-light border py-2 small mb-2"><i class="bi bi-info-circle"></i> {{ n }}</div>{% endfor %}
+  {% if duplicate %}
+  <div class="alert alert-warning py-2 small mb-3">
+    <i class="bi bi-exclamation-triangle"></i> This looks like an existing candidate:
+    <a href="{{ url_for('candidates.detail', cand_id=duplicate.id) }}" target="_blank"><b>{{ duplicate.full_name }}</b></a>{% if duplicate.email %} ({{ duplicate.email }}){% endif %}.
+    To update that profile instead, open it and upload the resume there with <b>Edit</b>.
+  </div>
+  {% endif %}
+  {% elif cand %}
+  <div class="alert alert-info small py-2"><i class="bi bi-magic"></i> Upload a new resume to replace the current one. Empty fields are filled from it; fields you've already filled stay as they are.</div>
+  {% endif %}
+
+  <div class="row g-3">
+    {% if not resume_token %}
+    <div class="col-md-6"><label class="form-label">{{ 'Replace resume' if cand and cand.resume_filename else 'Resume (optional)' }}</label>
+      <input type="file" name="resume" class="form-control" accept="{{ accept }}"></div>
+    {% endif %}
+    {% if not cand %}
+    <div class="col-md-3"><label class="form-label">Source</label>
+      <select name="source" class="form-select" id="srcSelect">{% for k, v in sources.items() %}<option value="{{ k }}" {{ 'selected' if form.source==k }}>{{ v }}</option>{% endfor %}</select></div>
+    {% endif %}
+    <div class="col-md-3"><label class="form-label">Status</label>
+      {% set st = form.status or (cand.status if cand else 'New') %}
+      <select name="status" class="form-select">{% for s in statuses %}<option {{ 'selected' if st==s }}>{{ s }}</option>{% endfor %}</select></div>
+
+    <div class="col-12"><hr class="my-1"></div>
+    <div class="col-md-4"><label class="form-label">Full name *</label><input name="full_name" class="form-control {{ filled('full_name') }}" value="{{ val('full_name') }}" {{ 'required' if cand or resume_token }}></div>
+    <div class="col-md-4"><label class="form-label">Email</label><input name="email" type="email" class="form-control {{ filled('email') }}" value="{{ val('email') }}"></div>
+    <div class="col-md-4"><label class="form-label">Phone</label><input name="phone" class="form-control {{ filled('phone') }}" value="{{ val('phone') }}"></div>
+    <div class="col-md-4"><label class="form-label">Current title</label><input name="current_title" class="form-control {{ filled('current_title') }}" value="{{ val('current_title') }}"></div>
+    <div class="col-md-4"><label class="form-label">Current company</label><input name="current_company" class="form-control {{ filled('current_company') }}" value="{{ val('current_company') }}"></div>
+    <div class="col-md-4"><label class="form-label">Location</label><input name="location" class="form-control {{ filled('location') }}" value="{{ val('location') }}"></div>
+    <div class="col-md-3"><label class="form-label">Total experience (years)</label><input name="total_experience" type="number" step="0.1" min="0" class="form-control {{ filled('total_experience') }}" value="{{ val('total_experience') }}"></div>
+    <div class="col-md-3"><label class="form-label">Notice period</label><input name="notice_period" class="form-control {{ filled('notice_period') }}" placeholder="e.g. 30 days" value="{{ val('notice_period') }}"></div>
+    <div class="col-md-3"><label class="form-label">Current CTC</label><input name="current_ctc" class="form-control {{ filled('current_ctc') }}" value="{{ val('current_ctc') }}"></div>
+    <div class="col-md-3"><label class="form-label">Expected CTC</label><input name="expected_ctc" class="form-control {{ filled('expected_ctc') }}" value="{{ val('expected_ctc') }}"></div>
+    <div class="col-12"><label class="form-label">Skills (comma separated)</label><input name="skills" class="form-control {{ filled('skills') }}" placeholder="Python, Django, AWS" value="{{ val('skills') }}"></div>
+    <div class="col-md-6"><label class="form-label">Education</label><input name="education" class="form-control {{ filled('education') }}" value="{{ val('education') }}"></div>
+    <div class="col-md-6"><label class="form-label">LinkedIn URL</label><input name="linkedin_url" class="form-control {{ filled('linkedin_url') }}" value="{{ val('linkedin_url') }}"></div>
+    <div class="col-md-6"><label class="form-label">Other profile URL (GitHub, portfolio)</label><input name="profile_url" class="form-control {{ filled('profile_url') }}" value="{{ val('profile_url') }}"></div>
+    <div class="col-12"><label class="form-label">Summary / notes</label><textarea name="summary" rows="3" class="form-control {{ filled('summary') }}">{{ val('summary') }}</textarea></div>
+  </div>
+  <div class="mt-3">
+    <button class="btn btn-primary">{{ 'Save changes' if cand else 'Add candidate' }}</button>
+    <a href="{{ url_for('candidates.detail', cand_id=cand.id) if cand else url_for('candidates.list_candidates') }}" class="btn btn-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const dz = document.getElementById('dropzone');
+  if (!dz) return;
+  const input = document.getElementById('resumeInput'), btn = document.getElementById('readBtn'), txt = document.getElementById('dzText');
+  const show = () => { if (input.files.length) { txt.textContent = input.files[0].name; btn.disabled = false; dz.classList.add('has-file'); } };
+  input.addEventListener('change', show);
+  ['dragenter', 'dragover'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.remove('drag'); }));
+  dz.addEventListener('drop', ev => { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; show(); } });
+  const sel = document.getElementById('srcSelect'), hid = document.getElementById('srcHidden');
+  if (sel && hid) { hid.value = sel.value; sel.addEventListener('change', () => hid.value = sel.value); }
+  document.getElementById('resumeForm').addEventListener('submit', () => {
+    btn.querySelector('.spinner-border').classList.remove('d-none'); setTimeout(() => btn.disabled = true, 0);
+  });
+})();
+</script>
+{% endblock %}
