@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_macros.html" import score_badge %}
+{% block content %}
+<div class="hero-card p-4 mb-4">
+  <div class="position-relative" style="z-index:1">
+    <div class="small fw-semibold text-uppercase" style="color:var(--yellow);letter-spacing:.08em">{{ app_name }}</div>
+    <h3 class="fw-bold mb-1 mt-1">Welcome back, {{ current_user.full_name.split()[0] }} 👋</h3>
+    <div class="text-muted mb-3">You have <b class="text-white">{{ stats.open_jobs }}</b> open job{{ '' if stats.open_jobs == 1 else 's' }} and <b class="text-white">{{ stats.shortlisted }}</b> shortlisted candidate{{ '' if stats.shortlisted == 1 else 's' }}.</div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{{ url_for('jobs.new_job') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New JD &amp; search</a>
+      <a href="{{ url_for('candidates.new_candidate') }}" class="btn btn-light"><i class="bi bi-file-earmark-person"></i> Add from resume</a>
+      <a href="{{ url_for('candidates.bulk') }}" class="btn btn-outline-light" style="--bs-btn-color:#fff;--bs-btn-border-color:rgba(255,255,255,.3);--bs-btn-hover-bg:rgba(255,255,255,.08);--bs-btn-hover-color:#fff;--bs-btn-hover-border-color:#fff"><i class="bi bi-cloud-arrow-up"></i> Bulk import</a>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  {% for label, value, icon, link in [
+      ('Total candidates', stats.candidates, 'people', url_for('candidates.list_candidates')),
+      ('Internal database', stats.internal, 'database', url_for('candidates.list_candidates', source='internal')),
+      ('External sources', stats.external, 'globe2', url_for('candidates.list_candidates')),
+      ('Open JDs', stats.open_jobs, 'briefcase', url_for('jobs.list_jobs', status='Open')),
+      ('JD matches', stats.matches, 'bullseye', url_for('jobs.list_jobs')),
+      ('Shortlisted', stats.shortlisted, 'star', url_for('jobs.list_jobs'))] %}
+  <div class="col-6 col-md-4 col-xl-2">
+    <a href="{{ link }}" class="card stat-card p-3 h-100 text-decoration-none">
+      <div class="label"><i class="bi bi-{{ icon }}"></i> {{ label }}</div>
+      <div class="value">{{ value }}</div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3">
+      <div class="d-flex justify-content-between align-items-center p-3 pb-2"><h6 class="fw-bold mb-0"><i class="bi bi-briefcase me-1"></i> Recent job descriptions</h6>
+        <a href="{{ url_for('jobs.list_jobs') }}" class="small fw-semibold">View all <i class="bi bi-arrow-right"></i></a></div>
+      {% if recent_jobs %}
+      <div class="table-responsive">
+      <table class="table table-hover">
+        <thead><tr><th>Title</th><th>Location</th><th>Status</th><th class="text-end">Matches</th></tr></thead>
+        <tbody>{% for j in recent_jobs %}
+          <tr><td><a href="{{ url_for('jobs.detail', job_id=j.id) }}" class="fw-semibold text-decoration-none">{{ j.title }}</a>{% if j.company_name %}<div class="small text-muted">{{ j.company_name }}</div>{% endif %}</td><td>{{ j.location or '—' }}</td>
+            <td><span class="badge text-bg-{{ 'success' if j.status=='Open' else ('warning' if j.status=='On Hold' else 'secondary') }}">{{ j.status }}</span></td>
+            <td class="text-end fw-semibold">{{ j.matches|length }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      </div>
+      {% else %}<div class="empty-state"><i class="bi bi-briefcase"></i><div>No JDs yet. <a href="{{ url_for('jobs.new_job') }}">Create the first one</a>.</div></div>{% endif %}
+    </div>
+    <div class="card">
+      <div class="p-3 pb-2"><h6 class="fw-bold mb-0"><i class="bi bi-search me-1"></i> Recent searches</h6></div>
+      {% if recent_runs %}
+      <div class="table-responsive">
+      <table class="table">
+        <thead><tr><th>When (UTC)</th><th>JD</th><th>By</th><th class="text-end">Fetched</th><th class="text-end">New</th><th class="text-end">Matched</th></tr></thead>
+        <tbody>{% for r in recent_runs %}
+          <tr><td class="text-nowrap small">{{ r.created_at.strftime('%d %b %H:%M') }}</td>
+            <td><a href="{{ url_for('jobs.detail', job_id=r.job_id) }}" class="text-decoration-none">{{ r.job.title }}</a></td>
+            <td class="small">{{ r.user.full_name if r.user else '—' }}</td>
+            <td class="text-end">{{ r.fetched }}</td><td class="text-end">{{ r.new_candidates }}</td><td class="text-end fw-semibold">{{ r.matched }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      </div>
+      {% else %}<div class="empty-state"><i class="bi bi-search"></i><div>No searches run yet.</div></div>{% endif %}
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card p-3 mb-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-diagram-3 me-1"></i> Candidates by source</h6>
+      {% for label, n in by_source %}
+        <div class="d-flex justify-content-between small mb-1"><span>{{ label }}</span><span class="fw-semibold">{{ n }}</span></div>
+        <div class="bar mb-2"><span style="width: {{ (n / stats.candidates * 100) if stats.candidates else 0 }}%"></span></div>
+      {% else %}<div class="text-muted small">No candidates yet.</div>{% endfor %}
+    </div>
+    <div class="card p-3 mb-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-tags me-1"></i> Top skills in database</h6>
+      {% set top = top_skills[0][1] if top_skills else 1 %}
+      {% for skill, n in top_skills %}
+        <div class="d-flex justify-content-between small mb-1"><span>{{ skill }}</span><span class="fw-semibold">{{ n }}</span></div>
+        <div class="bar mb-2"><span style="width: {{ n / top * 100 }}%"></span></div>
+      {% else %}<div class="text-muted small">No skills recorded yet.</div>{% endfor %}
+    </div>
+    <div class="card p-3">
+      <h6 class="fw-bold mb-2"><i class="bi bi-person-plus me-1"></i> Recently added candidates</h6>
+      <ul class="list-unstyled mb-0">
+      {% for c in recent_candidates %}
+        <li class="d-flex align-items-center gap-2 py-2 {{ 'border-bottom' if not loop.last }}">
+          <span class="avatar" style="width:32px;height:32px;font-size:.75rem">{{ c.full_name[:1]|upper }}</span>
+          <div class="min-w-0 flex-grow-1"><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold text-decoration-none">{{ c.full_name }}</a>
+            <div class="small text-muted text-truncate">{{ c.current_title or '' }}</div></div>
+        </li>
+      {% else %}<li class="text-muted small">None yet.</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

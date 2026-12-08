@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Bulk import{% endblock %}
+{% block content %}
+<h3 class="page-title mb-1">Bulk import candidates</h3>
+<p class="text-muted">Import a CSV/Excel export, a batch of resumes, or both. Duplicates are found by email (or by portal ID) and only their empty fields are filled.</p>
+<form method="post" enctype="multipart/form-data">{{ csrf() }}
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card p-3 h-100">
+      <h6 class="fw-bold">1. Source of these candidates</h6>
+      <select name="source" class="form-select mb-2">{% for k, v in sources.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+      <div class="small text-muted">Use the portal name (e.g. Naukri) when importing resumes or exports downloaded from Naukri Resdex, LinkedIn Recruiter, Indeed, Dice and others under your licence.</div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card p-3 h-100">
+      <h6 class="fw-bold">2. CSV file <span class="text-muted fw-normal">(optional)</span></h6>
+      <input type="file" name="csv_file" accept=".csv" class="form-control mb-2">
+      <div class="small text-muted">Columns: <code>{{ columns|join(', ') }}</code>. Only <code>full_name</code> is required. Separate skills with <code>;</code> or <code>,</code>.</div>
+      <a href="{{ url_for('candidates.csv_template') }}" class="small mt-2"><i class="bi bi-download"></i> Download template</a>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card p-3 h-100">
+      <h6 class="fw-bold">3. Resumes <span class="text-muted fw-normal">(optional)</span></h6>
+      <input type="file" name="resumes" accept="{{ accept }},.zip" multiple class="form-control mb-2">
+      <div class="small text-muted">Select many files at once, or a <b>ZIP</b> of resumes (up to 100 MB per upload). Supported: {{ formats }}.
+        Every candidate field is read from each resume: name, contact, current role and company, location, experience, skills, education, notice period, CTC and links.</div>
+      <div class="small mt-2">{% if ai_resume.on %}<span class="badge ai-badge"><i class="bi bi-stars"></i> AI reading on ({{ ai_resume.provider }}){% if ai_resume.scanned %}, scanned resumes too{% endif %}</span>
+        {% else %}<span class="text-muted">Built-in reader. AI reading can be turned on in Admin &gt; AI Matching.</span>{% endif %}</div>
+    </div>
+  </div>
+</div>
+<button class="btn btn-primary mt-3"><i class="bi bi-cloud-upload"></i> Import</button>
+</form>
+{% endblock %}

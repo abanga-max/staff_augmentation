@@ -1,3 +1,130 @@
-# Mahipal
+# AI Staff Augmentation
 
-Mahipal's project goes in this folder.
+AI-powered, JD-based candidate identification.
+
+A Flask web app where Admins and Talent Acquisition (TA) specialists keep an internal candidate database,
+paste a job description, and get a ranked list of matching candidates from the internal database and from
+external sources. Everything found is saved for later use.
+
+## Quick start (Windows / PowerShell)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+copy .env.example .env        # optional: set ADMIN_PASSWORD, SECRET_KEY
+.\.venv\Scripts\python.exe run.py
+```
+
+Open http://127.0.0.1:5000. On first start an admin account is created. If `ADMIN_PASSWORD` is not set in
+`.env`, a random password is printed in the console; change it after logging in.
+
+Run the tests: `.\.venv\Scripts\python.exe -m unittest discover tests -v`
+
+## Roles
+
+| Feature | TA | Admin |
+|---|---|---|
+| Dashboard, JDs, run candidate searches, pipeline stages | ✅ | ✅ |
+| Add / edit / bulk-import internal candidates, export CSV | ✅ | ✅ |
+| Delete candidates and JDs | ❌ | ✅ |
+| Create / edit / deactivate / delete TA and Admin accounts | ❌ | ✅ |
+| Configure candidate sources and API keys | ❌ | ✅ |
+| Audit log | ❌ | ✅ |
+
+New modules: add a blueprint under `app/routes/` and protect admin-only routes with `@admin_required`.
+
+## How matching works
+
+`app/services/matching.py` gives every candidate a score from 0 to 100, with a breakdown you can see:
+required skills 45 (55 when the JD lists no preferred skills), preferred skills 10, experience fit 15,
+title similarity 10, location 5, and JD text similarity 15. Skills are normalised through a dictionary of
+aliases (`app/services/skills.py`, e.g. *ReactJS* becomes *React*, *k8s* becomes *Kubernetes*); extend it
+for your domains. Matches scoring at least `MIN_MATCH_SCORE` (default 30) are saved per JD with a pipeline
+stage.
+
+## AI matching
+
+Set it up under **Admin → AI Matching**: pick a provider, paste its API key, click **Load models**, choose a
+model, tick *Use for AI matching* and *Enable*, then **Save** and **Test connection**. Code:
+`app/services/ai.py` (prompts, scoring) and `app/services/ai_providers.py` (providers).
+
+| Provider | Cost | Notes |
+|---|---|---|
+| Anthropic Claude (default) | Paid | Official SDK; default model Claude Opus 5.5; auto-fallback if a request is declined |
+| OpenAI (ChatGPT models) | Paid | ChatGPT Plus doesn't include API credit |
+| Google Gemini | Free tier + paid | Free tier may use inputs to improve Google products |
+| Groq | Free tier + paid | Fast open models |
+| OpenRouter | Some free models | Free models may log prompts |
+| Mistral | Free tier + paid | |
+| DeepSeek | Paid (low cost) | Servers in China |
+| Ollama | Free, local | Nothing leaves your PC; needs a decent machine |
+
+- **Analyse JD:** extracts must-have and nice-to-have skills, the experience range, similar titles and
+  keywords. A recruiter reviews them and clicks *Apply*.
+- **AI evaluation:** after the free rule-based ranking, the AI scores the top N candidates (default 25) from
+  0 to 100, with a verdict, summary, strengths, gaps and two screening questions. Results are saved and reused.
+- **Privacy:** candidate names, emails, phone numbers and links are removed, including from resume text,
+  before anything is sent. Other resume text and job-relevant fields are sent to the chosen provider (except
+  Ollama). Resumes longer than the configured limit (12,000 characters by default) are shortened.
+
+## Resume upload
+
+**Candidates → Add candidate → Create from resume:** upload a resume, check the filled-in form (filled fields
+are highlighted), then save. If the email or phone matches an existing candidate, you get a warning.
+**Bulk Import** accepts many files or a **ZIP** of resumes; the **careers page** apply form uses the same reader.
+
+- **Formats:** PDF, DOCX (including headers and text boxes), old DOC (best effort), ODT, RTF, TXT, HTML, and
+  JPG/PNG/WEBP photos.
+- **Fields read:** name, email, phone, location, current title and company, total experience (stated, or
+  worked out from work-history dates), skills, highest education, notice period, current and expected CTC,
+  LinkedIn, GitHub or portfolio link, and a summary.
+- **Built-in reader** (`app/services/resume_parser.py`) works offline. **AI reading** (Admin → AI Matching →
+  *Use AI to read uploaded resumes*) improves titles, companies and summaries on unusual layouts; emails, phone
+  numbers and links are removed before sending. *Also read scanned PDFs and photos* sends page images to a
+  vision-capable model. Code: `app/services/resume_intake.py`.
+
+## Posting jobs
+
+On a JD, click **Post job**:
+1. **Careers page (free):** publish the job at `/careers/<id>`. People apply with their resume and land in the
+   JD's match list as *Applied*. The page carries Google for Jobs (schema.org `JobPosting`) data. Set
+   `PUBLIC_BASE_URL` in `.env` once the app is online so shared links work.
+2. **Job ad text:** ready to paste into any portal, with share buttons for LinkedIn, WhatsApp, X, Facebook and email.
+3. **Portals:** Naukri, LinkedIn, Indeed, foundit, Shine, apna, Instahyre, Cutshort, Hirist, Wellfound, Dice and
+   Glassdoor. *Open portal*, paste, then track the status and listing link. Automatic posting needs each portal's
+   enterprise or ATS-partner API access; once you have it, it can be connected in `app/services/job_portals.py`.
+
+## Candidate sources
+
+| Source | Status | Access |
+|---|---|---|
+| Internal DB, manual entry, resume upload | ✅ built in | none |
+| Bulk import (CSV + many resumes, tagged by portal) | ✅ built in | exports from Naukri/LinkedIn/Indeed/Dice etc. under your licence |
+| GitHub | ✅ live, on by default | free (optional token) |
+| People Data Labs | ✅ live | self-serve API key |
+| Apollo.io | ✅ live | paid plan with API |
+| Google X-Ray via SerpApi | ✅ live | SerpApi key |
+| Naukri Resdex, LinkedIn Recruiter, Indeed, Dice, foundit, Monster, Shine, Instahyre, Hirist, Wellfound | listed, not integrated | enterprise contract or ATS partnership |
+| Coresignal, hireEZ, SeekOut, ContactOut, Lusha | listed, can be integrated next | paid APIs |
+
+To add a connector, subclass `SourceConnector` in `app/services/sources/connectors.py`, implement
+`search()` so it returns candidate dicts, and register it in `sources/__init__.py`.
+
+## Project layout
+
+```
+app/
+  __init__.py          app factory, first-admin bootstrap, CLI (flask --app run create-admin)
+  models.py            User, Candidate, JobDescription, MatchResult, SearchRun, SourceConfig, AuditLog
+  routes/              auth, main (dashboard), admin, candidates, jobs
+  services/            skills, resume_parser, matching, search, sources/
+  templates/, static/
+instance/              SQLite DB, uploaded resumes, secret key (not for version control)
+```
+
+## Before production
+
+- Switch to PostgreSQL (`DATABASE_URL`) and run behind a WSGI server (waitress on Windows, gunicorn on Linux) with HTTPS.
+- Set a fixed `SECRET_KEY`. Encrypt the stored API keys or keep them in a secrets manager.
+- Move external searches to a background queue (RQ or Celery) once you search many sources.
+- Add consent and retention handling for candidate data (India DPDP Act 2023, GDPR for EU candidates).

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Post: {{ job.title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    <h3 class="page-title mb-0"><i class="bi bi-megaphone"></i> Post job</h3>
+    <div class="text-muted"><a href="{{ url_for('jobs.detail', job_id=job.id) }}">{{ job.title }}</a>{% if job.company_name %} · {{ job.company_name }}{% endif %}{% if job.location %} · {{ job.location }}{% endif %}</div>
+  </div>
+  <a href="{{ url_for('jobs.detail', job_id=job.id) }}" class="btn btn-sm btn-outline-secondary">Back to JD</a>
+</div>
+
+<div class="row g-3 mb-3">
+  <!-- Careers page -->
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <h6 class="fw-bold mb-1">1. Your careers page <span class="badge text-bg-success">Free</span></h6>
+        {% set live = job.is_public and job.status == 'Open' %}
+        {% if live %}<span class="badge text-bg-success">Live</span>
+        {% elif job.is_public %}<span class="badge text-bg-danger">Hidden: status is {{ job.status }}</span>
+        {% else %}<span class="badge text-bg-light border">Not published</span>{% endif %}
+      </div>
+      {% if job.is_public and job.status != 'Open' %}
+      <div class="alert alert-danger small py-2 d-flex justify-content-between align-items-center gap-2">
+        <span>This job is published but <b>not visible</b>, because its status is <b>{{ job.status }}</b>. Only <b>Open</b> jobs appear on the careers page.</span>
+        <form method="post" action="{{ url_for('jobs.publish', job_id=job.id) }}">{{ csrf() }}<input type="hidden" name="public" value="1">
+          <button class="btn btn-sm btn-danger text-nowrap">Set to Open</button></form>
+      </div>
+      {% endif %}
+      <p class="small text-muted mb-2">A public job page with an apply form. Applicants land straight in this JD's match list as <b>Applied</b>, with their resume read automatically.
+        The page includes Google for Jobs data, so Google can list it in job search once the app is online.</p>
+      <div class="input-group input-group-sm mb-2">
+        <input class="form-control" id="careersUrl" value="{{ careers_url }}" readonly>
+        <button class="btn btn-outline-secondary" type="button" data-copy="#careersUrl">Copy link</button>
+        {% if job.is_public %}<a class="btn btn-outline-secondary" href="{{ careers_url }}" target="_blank" rel="noopener">Open</a>{% endif %}
+      </div>
+      {% if is_local %}
+      <div class="alert alert-warning small py-2 mb-2">This link uses <b>localhost</b>, so it only works on this computer. Once the app is on a server,
+        set <code>PUBLIC_BASE_URL</code> in <code>.env</code> (e.g. <code>https://jobs.yourcompany.com</code>) and links you share will work for everyone.</div>
+      {% endif %}
+      <form method="post" action="{{ url_for('jobs.publish', job_id=job.id) }}">{{ csrf() }}
+        <input type="hidden" name="public" value="{{ '0' if job.is_public else '1' }}">
+        <button class="btn btn-sm {{ 'btn-outline-danger' if job.is_public else 'btn-success' }}">{{ 'Unpublish' if job.is_public else ('Publish on careers page' if job.status == 'Open' else 'Set to Open & publish') }}</button>
+      </form>
+      {% if live %}
+      <div class="mt-3">
+        <div class="small fw-semibold mb-1">Share the job link</div>
+        {% for s in shares %}<a href="{{ s.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary me-1 mb-1"><i class="bi bi-{{ s.icon }}"></i> {{ s.name }}</a>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <!-- Job text -->
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <h6 class="fw-bold mb-0">2. Job ad text</h6>
+        <button class="btn btn-sm btn-primary" type="button" data-copy="#postText"><i class="bi bi-clipboard"></i> Copy</button>
+      </div>
+      <p class="small text-muted mb-2">Ready to paste into any portal's job form.{% if not job.is_public %} Publish on the careers page to add an "Apply here" link.{% endif %}</p>
+      <textarea id="postText" class="form-control form-control-sm font-monospace" rows="11" readonly>{{ post_text }}</textarea>
+    </div>
+  </div>
+</div>
+
+<!-- Automatic distribution -->
+<div class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-start">
+    <h6 class="fw-bold mb-1">3. Automatic distribution <span class="badge text-bg-success">Free · no login · no clicks</span></h6>
+  </div>
+  <p class="small text-muted mb-2">Set this up <b>once</b>. After that, every job you publish on the careers page reaches these channels by itself, with no logging in and nothing to click.
+    It needs the app to be online with a public address (<code>PUBLIC_BASE_URL</code>).</p>
+  <div class="row g-2 mb-2">
+    <div class="col-md-6"><label class="small fw-semibold">Job feed (XML, for job aggregators)</label>
+      <div class="input-group input-group-sm"><input class="form-control" id="feedUrl" value="{{ feed_url }}" readonly>
+        <button class="btn btn-outline-secondary" type="button" data-copy="#feedUrl">Copy</button>
+        <a class="btn btn-outline-secondary" href="{{ feed_url }}" target="_blank" rel="noopener">View</a></div></div>
+    <div class="col-md-6"><label class="small fw-semibold">Sitemap (for Google Search Console)</label>
+      <div class="input-group input-group-sm"><input class="form-control" id="sitemapUrl" value="{{ sitemap_url }}" readonly>
+        <button class="btn btn-outline-secondary" type="button" data-copy="#sitemapUrl">Copy</button>
+        <a class="btn btn-outline-secondary" href="{{ sitemap_url }}" target="_blank" rel="noopener">View</a></div></div>
+  </div>
+  <ul class="small mb-0 ps-3">
+    {% for c in auto_channels %}<li><a href="{{ c.url }}" target="_blank" rel="noopener"><b>{{ c.name }}</b></a>: {{ c.how }}</li>{% endfor %}
+  </ul>
+</div>
+
+<!-- Portals -->
+<div class="card p-3">
+  <h6 class="fw-bold mb-1">4. Job portals</h6>
+  <div class="alert alert-light border small py-2 mb-2">
+    <b>Why these need a login:</b> Naukri, LinkedIn, Indeed and the other portals only accept a job into <i>your company's</i> employer account, so they need that account's login,
+    or API credentials from an enterprise contract or ATS-partner agreement. Nobody can post into your account without one of those.
+    <b>When your company gets API access</b> from a portal (ask your account manager), add it once and the <b>Open portal</b> button here can become a one-click <b>Post now</b>.
+  </div>
+  <p class="small text-muted">For now: click <b>Open portal</b>, sign in (your browser usually remembers you), paste the job text, then mark it <b>Posted</b> here and save the listing link.</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle mb-0">
+    <thead class="table-light"><tr><th>Portal</th><th>Region</th><th>Cost</th><th style="min-width:330px">Status &amp; listing link</th><th></th></tr></thead>
+    <tbody>
+    {% for p in portals %}{% set ps = postings.get(p.key) %}
+      <tr id="p-{{ p.key }}">
+        <td><b>{{ p.name }}</b>{% if p.note %}<div class="small text-muted">{{ p.note }}</div>{% endif %}
+          {% if ps and ps.posted_at %}<div class="small text-success">Posted {{ ps.posted_at.strftime('%d %b %Y') }}{% if ps.posted_by %} by {{ ps.posted_by.full_name }}{% endif %}</div>{% endif %}</td>
+        <td class="small">{{ p.region }}</td>
+        <td class="small">{{ p.cost }}</td>
+        <td>
+          <form method="post" action="{{ url_for('jobs.post_portal', job_id=job.id) }}" class="d-flex gap-1">{{ csrf() }}
+            <input type="hidden" name="portal" value="{{ p.key }}">
+            {% set cur = ps.status if ps else 'Not posted' %}
+            <select name="status" class="form-select form-select-sm" style="width:auto">{% for s in statuses %}<option {{ 'selected' if cur==s }}>{{ s }}</option>{% endfor %}</select>
+            <input name="listing_url" class="form-control form-control-sm" placeholder="Listing link (optional)" value="{{ ps.listing_url if ps and ps.listing_url else '' }}">
+            <button class="btn btn-sm btn-outline-primary">Save</button>
+          </form>
+        </td>
+        <td class="text-nowrap">
+          <a href="{{ p.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary"><i class="bi bi-box-arrow-up-right"></i> Open portal</a>
+          {% if ps and ps.listing_url %}<a href="{{ ps.listing_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-link">View listing</a>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-copy]').forEach(btn => btn.addEventListener('click', async () => {
+  const el = document.querySelector(btn.dataset.copy);
+  try { await navigator.clipboard.writeText(el.value); } catch (e) { el.select(); document.execCommand('copy'); }
+  const old = btn.innerHTML; btn.innerHTML = '<i class="bi bi-check2"></i> Copied'; setTimeout(() => btn.innerHTML = old, 1500);
+}));
+</script>
+{% endblock %}
