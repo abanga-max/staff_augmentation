@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Interview · {{ job.title }}{% endblock %}
+{% block content %}
+{% set a = agent_job or {} %}{% set d = settings.defaults or {} %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    <div class="small text-muted"><a href="{{ url_for('interviews.index') }}">Interviews</a> <i class="bi bi-chevron-right small"></i> <a href="{{ url_for('jobs.detail', job_id=job.id) }}">{{ job.title }}</a></div>
+    <h3 class="page-title mb-0">AI screening interview</h3>
+    <div class="text-muted">{{ job.title }}{% if job.location %} · {{ job.location }}{% endif %}
+      {% if a %} · <span class="badge {{ iv_status_badge.get(a.status, 'text-bg-light') }}">{{ iv_status_label.get(a.status, a.status) }}</span>{% endif %}</div>
+  </div>
+  {% if a %}
+  <div class="d-flex gap-2">
+    {% if a.status == 'live' %}
+    <form method="post" action="{{ url_for('interviews.set_status', job_id=job.id) }}" onsubmit="return confirm('Close this interview? Candidates who already have a link can still finish; nobody new can start.');">{{ csrf() }}
+      <input type="hidden" name="to" value="closed"><button class="btn btn-sm btn-outline-danger">Close interview</button></form>
+    {% elif a.status == 'closed' and questions %}
+    <form method="post" action="{{ url_for('interviews.set_status', job_id=job.id) }}">{{ csrf() }}
+      <input type="hidden" name="to" value="live"><button class="btn btn-sm btn-outline-primary">Reopen</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+{% if a %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <form method="post" action="{{ url_for('interviews.generate', job_id=job.id) }}" class="card p-3 h-100 gen-form"
+          {% if questions %}onsubmit="return confirm('Replace the current {{ questions|length }} questions with new ones?')"{% endif %}>{{ csrf() }}
+      <h6 class="fw-bold"><i class="bi bi-stars"></i> {{ 'Regenerate questions' if questions else 'Generate questions from this JD' }}</h6>
+      <div class="row g-2">
+        <div class="col-sm-6"><label class="form-label small mb-1">Seniority (sets how hard the questions are)</label>
+          <select name="seniority" class="form-select form-select-sm">
+            {% for s in settings.seniority_levels or [] %}<option value="{{ s.key }}" {{ 'selected' if s.key == a.seniority }}>{{ s.label }}</option>{% endfor %}
+          </select></div>
+        <div class="col-sm-6"><label class="form-label small mb-1">Number of questions</label>
+          <input name="num_questions" type="number" min="1" max="15" value="{{ d.num_questions or 5 }}" class="form-control form-control-sm"></div>
+        <div class="col-sm-6"><label class="form-label small mb-1">Thinking time per question (seconds)</label>
+          <input name="think_seconds" type="number" min="0" max="300" value="{{ d.think_seconds or 30 }}" class="form-control form-control-sm"></div>
+        <div class="col-sm-6"><label class="form-label small mb-1">Answer time per question (seconds)</label>
+          <input name="answer_seconds" type="number" min="15" max="600" value="{{ d.answer_seconds or 120 }}" class="form-control form-control-sm"></div>
+      </div>
+      <button class="btn btn-primary mt-3"><span class="spinner-border spinner-border-sm d-none"></span> {{ 'Regenerate' if questions else 'Generate questions' }}</button>
+      <div class="small text-muted mt-2">New questions always go back to review before candidates see them.</div>
+    </form>
+  </div>
+  <div class="col-lg-5">
+    <div class="card p-3 h-100">
+      <h6 class="fw-bold"><i class="bi bi-link-45deg"></i> Share</h6>
+      {% if a.status == 'live' %}
+        <div class="small text-muted mb-1">Anyone can apply with this link (they type their name and email):</div>
+        <div class="input-group input-group-sm"><input class="form-control" value="{{ a.link }}" readonly id="jobLink">
+          <button type="button" class="btn btn-outline-secondary" onclick="navigator.clipboard.writeText(document.getElementById('jobLink').value);this.textContent='Copied'">Copy</button></div>
+        <div class="small text-muted mt-2">For candidates already in the database, use <b>Send interview</b> below: their name and email are filled in for them.</div>
+      {% else %}
+        <div class="small text-muted">Approve the questions to get the interview link.</div>
+      {% endif %}
+      <div class="small text-muted mt-3">{{ a.candidates_started }} started · {{ a.candidates_completed }} completed{% if a.estimated_minutes %} · about {{ a.estimated_minutes }} min per interview{% endif %}</div>
+    </div>
+  </div>
+</div>
+
+{% if questions %}
+<form method="post" action="{{ url_for('interviews.questions', job_id=job.id) }}" class="card p-3 mb-3" id="questions">{{ csrf() }}
+  <input type="hidden" name="count" value="{{ questions|length }}">
+  <input type="hidden" name="seniority" value="{{ a.seniority }}">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <h6 class="fw-bold mb-0">Questions <span class="text-muted fw-normal">({{ questions|length }}) · {{ a.seniority|capitalize }} level</span></h6>
+    {% if a.status == 'in_review' %}<span class="small text-muted">Review, edit if needed, then approve.</span>{% endif %}
+  </div>
+  <div class="mb-3"><label class="form-label small mb-1">Welcome message shown to the candidate before they start</label>
+    <textarea name="briefing" rows="2" maxlength="2000" class="form-control form-control-sm">{{ a.briefing or '' }}</textarea></div>
+  {% for q in questions %}{% set i = loop.index0 %}
+  <div class="border rounded p-2 mb-2" id="q-{{ i }}">
+    <div class="d-flex gap-2 align-items-center flex-wrap mb-1">
+      <input name="q-{{ i }}-pos" type="number" min="1" max="99" value="{{ loop.index }}" class="form-control form-control-sm" style="width:64px" title="Order: change the number to move it">
+      <select name="q-{{ i }}-category" class="form-select form-select-sm" style="width:auto">
+        {% for k, label in iv_categories %}<option value="{{ k }}" {{ 'selected' if q.category == k }}>{{ label }}</option>{% endfor %}</select>
+      <span class="small text-muted">Think</span><input name="q-{{ i }}-think" type="number" min="0" max="300" value="{{ q.think_seconds }}" class="form-control form-control-sm" style="width:76px">
+      <span class="small text-muted">Answer</span><input name="q-{{ i }}-answer" type="number" min="15" max="600" value="{{ q.answer_seconds }}" class="form-control form-control-sm" style="width:76px"><span class="small text-muted">sec</span>
+      <div class="form-check ms-auto"><input class="form-check-input" type="checkbox" name="q-{{ i }}-remove" id="rm-{{ i }}">
+        <label class="form-check-label small text-danger" for="rm-{{ i }}">Remove</label></div>
+    </div>
+    <textarea name="q-{{ i }}-text" rows="2" maxlength="1000" class="form-control mb-1" required>{{ q.text }}</textarea>
+    <details{% if not q.key_points %} open{% endif %}><summary class="small text-muted">What a good answer covers ({{ (q.key_points or [])|length }})</summary>
+      <textarea name="q-{{ i }}-keys" rows="3" class="form-control form-control-sm mt-1" placeholder="One point per line">{{ (q.key_points or [])|join('\n') }}</textarea></details>
+    <input type="hidden" name="q-{{ i }}-flags" value="{{ (q.red_flags or [])|tojson|forceescape }}">
+  </div>
+  {% endfor %}
+  <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+    <button name="action" value="save" class="btn btn-outline-primary">Save changes</button>
+    <span class="ms-2 small text-muted">Add a question:</span>
+    <select name="add_category" class="form-select form-select-sm" style="width:auto">
+      {% for k, label in iv_categories %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+    <button name="action" value="add" class="btn btn-outline-secondary btn-sm"><span class="spinner-border spinner-border-sm d-none"></span><i class="bi bi-plus-lg"></i> Add</button>
+    <button name="action" value="publish" class="btn btn-primary ms-auto">{{ 'Save (stays live)' if a.status == 'live' else 'Approve & go live' }}</button>
+  </div>
+  {% if a.status == 'live' %}<div class="small text-muted mt-2">Changes apply to candidates who start from now on.</div>{% endif %}
+</form>
+{% endif %}
+
+<div class="card p-3" id="candidates">
+  <h6 class="fw-bold">Candidates</h6>
+  {% if a.status != 'live' %}<div class="small text-muted mb-2">Approve the questions to start sending interviews.</div>{% endif %}
+  <div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead class="table-light"><tr><th>Candidate</th><th>Match</th><th>Pipeline stage</th><th>Interview</th><th></th></tr></thead>
+    <tbody>
+    {% for m in matches %}{% set c = m.candidate %}{% set r = by_email.get((c.email or '')|lower) %}
+      <tr>
+        <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a>
+          <div class="small text-muted">{{ c.email or 'no email' }}</div></td>
+        <td>{{ '%.0f' % m.score }}</td>
+        <td><span class="badge text-bg-light border">{{ m.stage }}</span></td>
+        <td class="small">{% if r %}{{ r.stage_label }}{% if r.overall_score is not none %} · <b>{{ '%.1f' % r.overall_score }}/10</b>{% endif %}{% else %}<span class="text-muted">Not sent</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+          {% if r and r.overall_score is not none %}
+            <a href="{{ url_for('interviews.report', interview_id=r.interview_id, job=job.id) }}" class="btn btn-sm btn-primary">View report</a>
+          {% elif r %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="navigator.clipboard.writeText('{{ r.interview_link }}');this.textContent='Copied'">Copy link</button>
+          {% elif a.status == 'live' and c.email %}
+            <form method="post" action="{{ url_for('interviews.invite', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+              <button class="btn btn-sm btn-outline-primary"><i class="bi bi-send"></i> Send interview</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="text-center text-muted py-3">No matched candidates for this JD yet. Run a candidate search on the <a href="{{ url_for('jobs.detail', job_id=job.id) }}">JD page</a>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if others %}
+  <h6 class="fw-bold mt-3">Applied through the shared link</h6>
+  <table class="table table-sm mb-0">
+    <tbody>{% for r in others %}
+      <tr><td>{{ r.candidate_name }} <span class="small text-muted">{{ r.candidate_email }}</span></td>
+        <td class="small">{{ r.stage_label }}{% if r.overall_score is not none %} · <b>{{ '%.1f' % r.overall_score }}/10</b>{% endif %}</td>
+        <td class="text-end">{% if r.overall_score is not none %}<a href="{{ url_for('interviews.report', interview_id=r.interview_id, job=job.id) }}">View report</a>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.gen-form, #questions').forEach(f => f.addEventListener('submit', ev => {
+  const b = ev.submitter || f.querySelector('button');
+  b.querySelector('.spinner-border')?.classList.remove('d-none');
+  setTimeout(() => f.querySelectorAll('button').forEach(x => x.setAttribute('disabled', 'disabled')), 0);
+}));
+</script>
+{% endblock %}

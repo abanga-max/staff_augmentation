@@ -10,7 +10,6 @@ import json
 from ..models import AppSetting, Candidate, JobDescription, JobPosting, MatchResult, utcnow
 from ..services import job_portals
 from ..services import ai
-from ..services import interview_agent
 from ..services.matching import job_skills
 from ..services.search import ai_is_stale, ai_rescore, run_search
 from ..services.skills import extract_skills, normalize_list
@@ -57,20 +56,6 @@ def _apply(job, form):
     job.status = status if status in JobDescription.STATUSES else "Open"
 
 
-def _sync_interview(job, quiet=False):
-    """Send the JD to the AI Interview Agent so it can draft interview questions for it."""
-    if not interview_agent.enabled():
-        return None
-    try:
-        st = interview_agent.sync_job(job)
-    except interview_agent.InterviewAgentError as exc:
-        flash(f"Interview agent: {exc}", "warning")
-        return None
-    if not quiet:
-        flash(f"Sent to the interview agent. Interview status: {st['interview_status'].replace('_', ' ')}.", "success")
-    return st
-
-
 @bp.route("/new", methods=["GET", "POST"])
 def new_job():
     form = request.form
@@ -86,7 +71,6 @@ def new_job():
             AppSetting.put("default_company_name", job.company_name)
         audit("job_create", f"Created JD #{job.id} {job.title}")
         flash("Job description saved. Review the extracted skills, then run a candidate search.", "success")
-        _sync_interview(job, quiet=True)
         return redirect(url_for("jobs.detail", job_id=job.id))
     return render_template("jobs/form.html", job=None, form=form, statuses=JobDescription.STATUSES,
                            default_company=AppSetting.get("default_company_name", ""))
@@ -110,7 +94,6 @@ def edit(job_id):
             return redirect(url_for("jobs.edit", job_id=job_id))
         audit("job_update", f"Updated JD #{job.id} {job.title}")
         flash("Job description updated. Re-run the search to refresh scores.", "success")
-        _sync_interview(job, quiet=True)
         return redirect(url_for("jobs.detail", job_id=job.id))
     return render_template("jobs/form.html", job=job, form=form, statuses=JobDescription.STATUSES)
 
@@ -145,15 +128,7 @@ def detail(job_id):
                      .filter(MatchResult.job_id == job.id).distinct().all()]
     stage_counts = dict(db.session.query(MatchResult.stage, db.func.count(MatchResult.id))
                         .filter(MatchResult.job_id == job.id).group_by(MatchResult.stage).all())
-    interview = {"enabled": interview_agent.enabled(), "status": None, "results": {}, "error": None}
-    if interview["enabled"]:
-        try:
-            interview["status"] = interview_agent.status(job)
-            if interview["status"]:
-                interview["results"] = interview_agent.results(job)
-        except interview_agent.InterviewAgentError as exc:
-            interview["error"] = str(exc)
-    return render_template("jobs/detail.html", job=job, matches=matches, req=req, pref=pref, interview=interview,
+    return render_template("jobs/detail.html", job=job, matches=matches, req=req, pref=pref,
                            ready=ready_sources(), all_sources=REGISTRY, source_label=source_label,
                            stages=MatchResult.STAGES, stage_counts=stage_counts, match_sources=match_sources,
                            args=request.args, ai_settings=ai.get_settings(), analysis=job.ai_analysis_dict,
@@ -194,32 +169,6 @@ def update_match(job_id, match_id):
         m.notes = clean(request.form.get("notes"), 2000) or None
     audit("match_update", f"JD #{job_id} candidate #{m.candidate_id} -> {m.stage}")
     return redirect(request.referrer or url_for("jobs.detail", job_id=job_id))
-
-
-@bp.route("/<int:job_id>/interview/sync", methods=["POST"])
-def interview_sync(job_id):
-    job = db.get_or_404(JobDescription, job_id)
-    if _sync_interview(job):
-        audit("interview_sync", f"JD #{job.id} sent to the interview agent")
-    return redirect(url_for("jobs.detail", job_id=job.id) + "#interview")
-
-
-@bp.route("/<int:job_id>/match/<int:match_id>/interview", methods=["POST"])
-def interview_invite(job_id, match_id):
-    """Get the candidate's personal interview link. Their name and email come from here, so they type nothing."""
-    m = db.get_or_404(MatchResult, match_id)
-    if m.job_id != job_id:
-        return redirect(url_for("jobs.detail", job_id=job_id))
-    try:
-        out = interview_agent.invite(m.job, m.candidate)
-    except interview_agent.InterviewAgentError as exc:
-        flash(f"Interview: {exc}", "warning")
-        return redirect(url_for("jobs.detail", job_id=job_id) + f"#m-{m.id}")
-    if m.stage in ("Applied", "Identified", "Shortlisted", "Contacted"):
-        m.stage = "Interview"
-    audit("interview_invite", f"JD #{job_id} candidate #{m.candidate_id} interview link created")
-    flash(f"Interview link for {m.candidate.full_name} (send it to {m.candidate.email}): {out['interview_link']}", "success")
-    return redirect(url_for("jobs.detail", job_id=job_id) + f"#m-{m.id}")
 
 
 @bp.route("/<int:job_id>/export.csv")

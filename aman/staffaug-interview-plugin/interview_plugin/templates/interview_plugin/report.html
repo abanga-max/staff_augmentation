@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Interview report · {{ iv.candidate_name }}{% endblock %}
+{% block content %}
+<div class="small text-muted mb-1"><a href="{{ url_for('interviews.index') }}">Interviews</a>
+  {% if job %}<i class="bi bi-chevron-right small"></i> <a href="{{ url_for('interviews.builder', job_id=job.id) }}#candidates">{{ job.title }}</a>{% endif %}</div>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <h3 class="page-title mb-0">{{ iv.candidate_name }}</h3>
+    <div class="text-muted">{{ iv.candidate_email }} · {{ iv.role_title }} · {{ (iv.seniority or '')|capitalize }} level · {{ iv.stage_label }}</div>
+  </div>
+  <a href="{{ agent_url }}/admin/report/{{ iv.id }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">Recordings &amp; full details <i class="bi bi-box-arrow-up-right"></i></a>
+</div>
+{% if not rep %}
+  <div class="card p-3 text-muted">No report yet. It appears here once the candidate finishes and the answers are scored.</div>
+{% else %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="card p-3 h-100 text-center">
+    <div class="small text-muted">Overall score</div>
+    <div style="font-size:42px;font-weight:700">{{ '%.1f' % rep.overall_score }}<span class="fs-5 text-muted">/10</span></div>
+    <div class="fw-semibold">{{ rep.recommendation_label }}</div>
+    {% if rep.integrity %}<div class="small mt-2">Integrity: <b>{{ rep.integrity.label }}</b></div>{% endif %}
+  </div></div>
+  <div class="col-md-8"><div class="card p-3 h-100">
+    <h6 class="fw-bold">Summary</h6><p class="mb-2">{{ rep.summary }}</p>
+    <div class="row">
+      {% if rep.strengths %}<div class="col-md-6"><div class="small fw-semibold text-success">Strengths</div><ul class="small ps-3 mb-1">{% for x in rep.strengths %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+      {% if rep.concerns %}<div class="col-md-6"><div class="small fw-semibold text-danger">Concerns</div><ul class="small ps-3 mb-1">{% for x in rep.concerns %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+    </div>
+    {% if rep.follow_up_questions %}<div class="small fw-semibold">Ask in the next interview</div><ol class="small ps-3 mb-0">{% for x in rep.follow_up_questions %}<li>{{ x }}</li>{% endfor %}</ol>{% endif %}
+  </div></div>
+</div>
+{% for q in rep.questions or [] %}
+<div class="card p-3 mb-2">
+  <div class="d-flex justify-content-between gap-2">
+    <div><span class="badge text-bg-light border">{{ q.category|capitalize }}</span> <b>Q{{ q.position }}.</b> {{ q.question }}</div>
+    <div class="text-nowrap fw-bold">{{ q.score }}/10</div>
+  </div>
+  {% if q.reasoning %}<div class="small mt-2">{{ q.reasoning }}</div>{% endif %}
+  <div class="row small mt-1">
+    {% if q.covered %}<div class="col-md-6"><span class="text-success fw-semibold">Covered:</span> {{ q.covered|join('; ') }}</div>{% endif %}
+    {% if q.missed %}<div class="col-md-6"><span class="text-danger fw-semibold">Missed:</span> {{ q.missed|join('; ') }}</div>{% endif %}
+  </div>
+  {% if q.red_flags %}<div class="small text-danger mt-1">Red flags: {{ q.red_flags|join('; ') }}</div>{% endif %}
+  {% if q.transcript %}<details class="mt-1"><summary class="small text-muted">What they said</summary><div class="small mt-1" style="white-space:pre-line">{{ q.transcript }}</div></details>{% endif %}
+</div>
+{% endfor %}
+<div class="small text-muted mt-2">Scores are based only on what the candidate said. Integrity flags never change the score. A recruiter makes the final decision.</div>
+{% endif %}
+{% endblock %}

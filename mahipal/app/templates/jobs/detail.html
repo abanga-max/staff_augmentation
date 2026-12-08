@@ -75,29 +75,6 @@
   </div>
 </div>
 
-{% if interview.enabled %}
-<div class="card p-3 mb-3" id="interview">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <h6 class="fw-bold mb-0"><i class="bi bi-camera-video"></i> AI screening interview</h6>
-    <form method="post" action="{{ url_for('jobs.interview_sync', job_id=job.id) }}">{{ csrf() }}
-      <button class="btn btn-sm btn-outline-primary">{{ 'Re-send JD' if interview.status else 'Send JD to interview agent' }}</button></form>
-  </div>
-  {% if interview.error %}
-    <div class="small text-danger mt-2">{{ interview.error }}</div>
-  {% elif not interview.status %}
-    <div class="small text-muted mt-2">The interview agent doesn't have this JD yet. Send it so it can draft interview questions.</div>
-  {% else %}{% set st = interview.status %}
-    <div class="small mt-2">
-      Status: <span class="badge {{ 'text-bg-success' if st.interview_ready else 'text-bg-warning' if st.interview_status in ('needs_questions', 'in_review') else 'text-bg-secondary' }}">{{ {'needs_questions': 'Needs questions', 'in_review': 'Questions in review', 'live': 'Live', 'closed': 'Closed'}.get(st.interview_status, st.interview_status) }}</span>
-      · {{ st.candidates_started }} started · {{ st.candidates_completed }} completed
-    </div>
-    {% if not st.interview_ready and st.interview_status != 'closed' %}
-    <div class="small text-muted mt-1">TA generates and approves the questions in the interview agent's dashboard. Once it's live, use <b>Send interview</b> on a candidate below.</div>
-    {% endif %}
-  {% endif %}
-</div>
-{% endif %}
-
 <div class="card p-3">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div class="d-flex align-items-center gap-2">
@@ -121,7 +98,7 @@
     <thead class="table-light"><tr><th>Score</th><th>Candidate</th><th>Exp</th><th>Location</th><th>Matched / missing skills</th><th>Source</th><th>Stage</th></tr></thead>
     <tbody>
     {% for m in matches %}{% set c = m.candidate %}{% set b = m.breakdown_dict %}
-      <tr id="m-{{ m.id }}">
+      <tr>
         <td class="text-nowrap">
           {% set rule_title = 'Rule score ' ~ ('%.0f' % m.rule_score if m.rule_score is not none else '–') ~ ': required skills ' ~ b.required_skills ~ ' · preferred ' ~ b.preferred_skills ~ ' · experience ' ~ b.experience ~ ' · title ' ~ b.title ~ ' · location ' ~ b.location ~ ' · JD text ' ~ b.text %}
           <span title="{{ rule_title }}">{{ score_badge(m.score) }}</span>
@@ -156,19 +133,6 @@
             <select name="stage" class="form-select form-select-sm" onchange="this.form.submit()">
               {% for s in stages %}<option {{ 'selected' if m.stage==s }}>{{ s }}</option>{% endfor %}</select>
           </form>
-          {% if interview.enabled and interview.status %}{% set r = interview.results.get((c.email or '')|lower) %}
-          <div class="small mt-1">
-            {% if r and r.overall_score is not none %}
-              <a href="{{ r.report_url }}" target="_blank" rel="noopener" title="{{ r.stage_label }}"><i class="bi bi-camera-video"></i> Interview {{ '%.1f' % r.overall_score }}/10</a>
-            {% elif r %}
-              <span class="text-muted" title="Personal link: {{ r.interview_link }}"><i class="bi bi-camera-video"></i> {{ r.stage_label }}</span>
-              <button type="button" class="btn btn-link btn-sm p-0" onclick="navigator.clipboard.writeText('{{ r.interview_link }}');this.textContent='Copied'">Copy link</button>
-            {% elif interview.status.interview_ready and c.email %}
-              <form method="post" action="{{ url_for('jobs.interview_invite', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
-                <button class="btn btn-link btn-sm p-0"><i class="bi bi-camera-video"></i> Send interview</button></form>
-            {% endif %}
-          </div>
-          {% endif %}
         </td>
       </tr>
     {% else %}
