@@ -61,3 +61,30 @@ def test_job_board_to_candidate_flow():
         assert changed["interview_status"] == "needs_questions"
         c.post(f"/api/admin/jobs/{job['id']}/close")
         assert c.get(f"/api/job/{link_token}").json()["closed"] is True
+
+
+def test_job_board_invites_candidate_and_reads_results():
+    """Staff Augmentation app side: it already knows the candidate, so it asks for their link (no form)."""
+    jd = {**JD, "jd_id": "staffaug-7", "role_title": "Workday Integration Lead"}
+    with TestClient(app) as c:
+        c.post("/api/jobs", json=jd, headers=KEY)
+        body = {"candidate_name": "Ravi K", "candidate_email": "ravi@x.com"}
+        assert c.post("/api/jobs/staffaug-7/invite", json=body).status_code == 401          # key required
+        assert c.post("/api/jobs/nope/invite", json=body, headers=KEY).status_code == 404
+        assert c.post("/api/jobs/staffaug-7/invite", json=body, headers=KEY).status_code == 409  # not live yet
+
+        job = next(j for j in c.get("/api/admin/jobs").json() if j["jd_id"] == "staffaug-7")
+        c.post(f"/api/admin/jobs/{job['id']}/generate", json={"num_questions": 2})
+        c.post(f"/api/admin/jobs/{job['id']}/publish")
+
+        first = c.post("/api/jobs/staffaug-7/invite", json=body, headers=KEY).json()
+        again = c.post("/api/jobs/staffaug-7/invite", json=body, headers=KEY).json()
+        assert first["interview_link"] == again["interview_link"] and again["resumed"] is True
+        token = first["interview_link"].rsplit("/", 1)[-1]
+        info = c.get(f"/api/interview/{token}").json()
+        assert info["candidate_name"] == "Ravi K" and info["details_pending"] is False
+
+        rows = c.get("/api/jobs/staffaug-7/results", headers=KEY).json()
+        assert len(rows) == 1 and rows[0]["candidate_email"] == "ravi@x.com"
+        assert rows[0]["interview_link"] == first["interview_link"] and rows[0]["overall_score"] is None
+        assert c.get("/api/jobs/nope/results", headers=KEY).status_code == 404

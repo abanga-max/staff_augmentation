@@ -382,6 +382,46 @@ def jobs_get(jd_id: str):
     return job_public(job)
 
 
+class InviteIn(BaseModel):
+    candidate_name: str = Field(min_length=1, max_length=200)
+    candidate_email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _job_by_jd_or_404(jd_id: str) -> dict:
+    job = db.get_job_by("jd_id", jd_id)
+    if job is None:
+        raise HTTPException(404, "Job not found")
+    return job
+
+
+@app.post("/api/jobs/{jd_id}/invite", dependencies=[Depends(require_integration)])
+def jobs_invite(jd_id: str, body: InviteIn):
+    """The job board already knows the candidate: create their own attempt and return their personal link,
+    so they never type their name or email. Calling it again for the same email returns the same attempt."""
+    interview, resumed = start_attempt(_job_by_jd_or_404(jd_id), body.candidate_name, body.candidate_email)
+    return {"interview_id": interview["id"], "candidate_email": interview["candidate_email"],
+            "interview_link": interview_link(interview["token"]), "resumed": resumed,
+            "expires_at": interview["expires_at"]}
+
+
+@app.get("/api/jobs/{jd_id}/results", dependencies=[Depends(require_integration)])
+def jobs_results(jd_id: str):
+    """Every candidate's attempt at this job, with their score once it has been evaluated."""
+    job = _job_by_jd_or_404(jd_id)
+    out = []
+    for r in db.list_interviews():
+        if r["job_id"] != job["id"]:
+            continue
+        info = stage_info(r["status"], r["expires_at"], r["recommendation"])
+        out.append({"interview_id": r["id"], "candidate_name": r["candidate_name"],
+                    "candidate_email": r["candidate_email"], "status": r["status"], "stage": info.get("stage"),
+                    "stage_label": info.get("stage_label"), "overall_score": r["overall_score"],
+                    "recommendation": r["recommendation"], "submitted_at": r["submitted_at"],
+                    "interview_link": interview_link(r["token"]),
+                    "report_url": f"{config.PUBLIC_BASE_URL}/admin/report/{r['id']}"})
+    return out
+
+
 # ----- TA dashboard -----
 
 class ManualJob(BaseModel):
@@ -502,24 +542,29 @@ class JobStart(BaseModel):
     candidate_email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-@app.post("/api/job/{token}/start")
-def job_start(token: str, body: JobStart):
-    job = _live_job(token)
+def start_attempt(job: dict, name: str, email: str) -> tuple[dict, bool]:
+    """Create the candidate's attempt at a live job, or return their unfinished one. Returns (interview, resumed)."""
     if job["status"] != "live" or not job.get("questions"):
         raise HTTPException(409, "This interview isn't open right now.")
-    email = body.candidate_email.strip()
+    email = email.strip()
     previous = db.find_attempt(job["id"], email)
     if previous is not None:
         if previous["status"] in ("submitted", "evaluating", "evaluated", "failed"):
             raise HTTPException(409, "You've already completed the interview for this job. The recruiting team will be in touch.")
         if previous["status"] in ("ready", "in_progress") and not is_expired(previous["status"], previous["expires_at"]):
-            return {"link": f"/i/{previous['token']}", "resumed": True}   # same person, same attempt
-    interview_id = db.create_interview(body.candidate_name.strip(), email, job["role_title"], job["job_description"],
+            return previous, True   # same person, same attempt
+    interview_id = db.create_interview(name.strip(), email, job["role_title"], job["job_description"],
                                        job["briefing"] or "", [])
     db.update_interview(interview_id, seniority=job["seniority"], job_id=job["id"], status="ready",
                         expires_at=expiry_from_now(config.ATTEMPT_DAYS))
     db.replace_questions(interview_id, job["questions"])
-    return {"link": f"/i/{db.get_interview(interview_id)['token']}", "resumed": False}
+    return db.get_interview(interview_id), False
+
+
+@app.post("/api/job/{token}/start")
+def job_start(token: str, body: JobStart):
+    interview, resumed = start_attempt(_live_job(token), body.candidate_name, body.candidate_email)
+    return {"link": f"/i/{interview['token']}", "resumed": resumed}
 
 
 # ---------------------------------------------------------------------------

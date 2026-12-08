@@ -42,3 +42,6 @@ class Config:
     ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
     ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@example.com")
     ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
+    # AI Interview Agent (aman/jd-interview-agent). Empty URL = interviews are switched off.
+    INTERVIEW_AGENT_URL = os.environ.get("INTERVIEW_AGENT_URL", "").rstrip("/")
+    INTERVIEW_AGENT_KEY = os.environ.get("INTERVIEW_AGENT_KEY", "")

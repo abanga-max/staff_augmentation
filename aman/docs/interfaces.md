@@ -1,6 +1,6 @@
-# Interfaces: Job board (Intern 2) ↔ AI Interview Agent (Aman)
+# Interfaces: Staff Augmentation app (Mahipal) ↔ AI Interview Agent (Aman)
 
-Status: **proposed — to agree with Mahipal.** Change this file in a pull request when we agree on something.
+Status: **connected** in `mahipal/app/services/interview_agent.py`. Still to review together with Mahipal. Change this file in a pull request when we agree on something.
 Field names are `snake_case`. Dates are ISO 8601 UTC (`2026-12-03T15:00:00Z`).
 
 Built in: [`aman/jd-interview-agent/`](../jd-interview-agent/)
@@ -8,17 +8,23 @@ Built in: [`aman/jd-interview-agent/`](../jd-interview-agent/)
 ## How the two parts connect
 
 ```
-Job board side (Intern 2)                          AI Interview Agent (Aman)
-─────────────────────────                          ─────────────────────────
-1. Pulls a JD from a job board
-2. POST /api/jobs  { JD record }  ───────────────► Saves the JD, drafts interview questions from it
-                                  ◄─────────────── { jd_id, interview_status, interview_link }
-3. TA approves the questions (Aman's dashboard)  → interview_status becomes "live"
-4. User clicks a JD on the dashboard  ───────────► opens interview_link → enters name/email → interview
-5. GET /api/jobs/{jd_id}  (any time)  ───────────► current status + link
+Staff Augmentation app (mahipal/)                  AI Interview Agent (aman/jd-interview-agent)
+─────────────────────────────────                  ────────────────────────────────────────────
+1. TA saves a JD (new or edit)
+   POST /api/jobs  { JD record }  ───────────────► Saves it, waits for questions
+2. TA generates + approves questions in the agent's dashboard → interview_status "live"
+3. TA clicks "Send interview" on a matched candidate
+   POST /api/jobs/{jd_id}/invite  { name, email } ► Creates that candidate's own attempt
+                                  ◄─────────────── { interview_link }  (personal, no form to fill)
+4. TA sends the link to the candidate; the candidate's pipeline stage becomes "Interview"
+5. Job page: GET /api/jobs/{jd_id} + /results ───► Status, and each candidate's score + report link
 ```
 
-One interview per JD, reused by every candidate who clicks it. Each candidate's attempt gets its own report.
+The JD's `jd_id` is `staffaug-<JD id in Mahipal's app>`. Seniority comes from the JD's minimum experience
+(<2 junior, <5 intermediate, <8 senior, <12 lead, otherwise principal; "intern" in the title → intern).
+
+Settings in `mahipal/.env`: `INTERVIEW_AGENT_URL` (e.g. `http://localhost:8020`; empty = interviews off) and
+`INTERVIEW_AGENT_KEY` (same value as `INTEGRATION_KEY` in the agent's `.env`).
 
 ## 1. JD record (Intern 2 sends this)
 
@@ -54,6 +60,8 @@ Base URL (local): `http://localhost:8020`. If the agent sets `INTEGRATION_KEY` i
 | `POST /api/jobs/bulk` | Add or update many JDs (body: `[JD record, ...]`, max 200) | `[Job status, ...]` |
 | `GET /api/jobs` | All jobs the agent knows | `[Job status, ...]` |
 | `GET /api/jobs/{jd_id}` | One job | Job status, or 404 |
+| `POST /api/jobs/{jd_id}/invite` | A known candidate's personal link (body: `{candidate_name, candidate_email}`). Same email again → same attempt | Invite (below), 404, or 409 if not live / already completed |
+| `GET /api/jobs/{jd_id}/results` | Every attempt at this job | `[Result, ...]` (below) |
 
 **Job status** (what the agent returns):
 
@@ -73,11 +81,21 @@ Base URL (local): `http://localhost:8020`. If the agent sets `INTEGRATION_KEY` i
 - `interview_link` is the same for every candidate. Opening it before the interview is live shows
   "This interview isn't open yet".
 
-## 3. Later: logged-in users (Intern 1)
+**Invite** (what `/invite` returns):
 
-Today the candidate types their name and email on the interview link. When Intern 1's login is ready, the job
-dashboard can pass the user instead (for example a signed user token), so the candidate doesn't type anything.
-To agree with Intern 1.
+```json
+{ "interview_id": 31, "candidate_email": "ravi@x.com", "interview_link": "http://localhost:8020/i/Xyz...",
+  "resumed": false, "expires_at": "2026-12-10T15:00:00+00:00" }
+```
+
+**Result** (one per attempt, from `/results`): `interview_id`, `candidate_name`, `candidate_email`, `status`,
+`stage`, `stage_label`, `overall_score` (0–10, null until scored), `recommendation`, `submitted_at`,
+`interview_link`, `report_url` (opens the full report in the agent's admin).
+
+## 3. Candidates who aren't in the database yet
+
+The shared job link (`/j/{token}`) still works on its own: the candidate types their name and email. When a
+candidate login exists, it can pass the user instead (for example a signed user token). To agree with Intern 1.
 
 ## 4. Interview report (the agent produces this)
 
