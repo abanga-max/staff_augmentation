@@ -1,0 +1,75 @@
+{% extends "careers/base.html" %}
+{% block meta %}<meta name="description" content="Open positions{% if brand %} at {{ brand }}{% endif %}. Search jobs and apply online.">{% endblock %}
+{% block hero %}
+<section class="hero py-5">
+  <div class="container py-lg-3">
+    <div class="small text-white-50 fw-semibold text-uppercase mb-2">{{ total }} open position{{ '' if total == 1 else 's' }}</div>
+    <h1 class="display-6 mb-2">{% if brand %}Build your career at {{ brand }}{% else %}Find your next role{% endif %}</h1>
+    <p class="lead text-white-50 mb-4">Browse open roles and apply in two minutes. No account needed.</p>
+    <form class="search-card" method="get">
+      <div class="row g-0 align-items-center">
+        <div class="col-md-4 d-flex align-items-center px-2"><i class="bi bi-search text-muted"></i>
+          <input name="q" class="form-control form-control-lg" placeholder="Job title, skill or keyword" value="{{ q or '' }}"></div>
+        <div class="col-md-3 divider d-flex align-items-center px-2"><i class="bi bi-geo-alt text-muted"></i>
+          <select name="location" class="form-select form-select-lg"><option value="">Any location</option>
+            {% for l in locations %}<option {{ 'selected' if location == l }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3 divider d-flex align-items-center px-2"><i class="bi bi-briefcase text-muted"></i>
+          <select name="type" class="form-select form-select-lg"><option value="">Any type</option>
+            {% for t in types %}<option {{ 'selected' if emp_type == t }}>{{ t }}</option>{% endfor %}</select></div>
+        <div class="col-md-2 p-1"><button class="btn btn-primary btn-lg w-100 rounded-3">Search</button></div>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h2 class="h5 fw-bold mb-0">{{ jobs|length }} job{{ '' if jobs|length == 1 else 's' }}{% if q or location or emp_type or exp is not none %} found{% endif %}</h2>
+  <form method="get" class="d-flex align-items-center gap-2">
+    <input type="hidden" name="q" value="{{ q or '' }}"><input type="hidden" name="location" value="{{ location or '' }}"><input type="hidden" name="type" value="{{ emp_type or '' }}">
+    <label class="small text-muted text-nowrap" for="exp">My experience</label>
+    <select id="exp" name="exp" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="">Any</option>
+      {% for y in [0, 1, 2, 3, 5, 8, 10, 15] %}<option value="{{ y }}" {{ 'selected' if exp is not none and exp == y }}>{{ 'Fresher' if y == 0 else y ~ '+ years' }}</option>{% endfor %}
+    </select>
+    {% if q or location or emp_type or exp is not none %}<a href="{{ url_for('careers.index') }}" class="small text-nowrap">Clear</a>{% endif %}
+  </form>
+</div>
+
+<div class="row g-3">
+  {% for j in jobs %}
+  <div class="col-md-6 col-lg-4">
+    <a href="{{ url_for('careers.job', job_id=j.id) }}" class="job-card">
+      <div class="d-flex gap-3 mb-3">
+        <div class="company-avatar">{{ (j.company_name or brand or j.title)[:1]|upper }}</div>
+        <div class="flex-grow-1 min-w-0">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h3>{{ j.title }}</h3>
+            {% if is_new(j) %}<span class="badge-new">NEW</span>{% endif %}
+          </div>
+          <div class="text-muted small">{{ j.company_name or brand or '' }}{% if j.department %} · {{ j.department }}{% endif %}</div>
+        </div>
+      </div>
+      <div class="meta mb-3">
+        {% if j.location %}<span><i class="bi bi-geo-alt"></i> {{ j.location }}</span>{% endif %}
+        {% if experience_text(j) %}<span><i class="bi bi-bar-chart"></i> {{ experience_text(j) }}</span>{% endif %}
+        {% if j.employment_type %}<span><i class="bi bi-clock"></i> {{ j.employment_type }}</span>{% endif %}
+      </div>
+      <div class="mb-2">{% for s in j.required_skill_list[:5] %}<span class="chip">{{ s }}</span>{% endfor %}{% if j.required_skill_list|length > 5 %}<span class="chip">+{{ j.required_skill_list|length - 5 }}</span>{% endif %}</div>
+      <div class="d-flex justify-content-between align-items-center small">
+        <span class="text-muted">{{ posted_label(j) }}</span>
+        <span class="fw-semibold">View &amp; apply <i class="bi bi-arrow-right"></i></span>
+      </div>
+    </a>
+  </div>
+  {% else %}
+  <div class="col-12">
+    <div class="panel p-5 text-center">
+      <i class="bi bi-search display-6 text-muted"></i>
+      <h3 class="h5 fw-bold mt-3">{% if total %}No jobs match your search{% else %}No open positions right now{% endif %}</h3>
+      <p class="text-muted mb-0">{% if total %}Try different keywords or <a href="{{ url_for('careers.index') }}">clear the filters</a>.{% else %}Please check back soon.{% endif %}</p>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends "careers/base.html" %}
+{% block title %}{{ job.title }}{% if job.company_name or brand %} at {{ job.company_name or brand }}{% endif %}{% endblock %}
+{% block meta %}
+<meta name="description" content="{{ job.title }}{% if job.company_name %} at {{ job.company_name }}{% endif %}{% if job.location %} in {{ job.location }}{% endif %}. Apply online.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ job.title }}{% if job.company_name %} at {{ job.company_name }}{% endif %}">
+<meta property="og:description" content="{{ job.description[:180] }}">
+<meta property="og:url" content="{{ url }}">
+<link rel="canonical" href="{{ url }}">
+<script type="application/ld+json">{{ jsonld|safe }}</script>
+{% endblock %}
+{% block hero %}
+<section class="hero py-4 py-lg-5">
+  <div class="container">
+    <a href="{{ url_for('careers.index') }}" class="text-white-50 text-decoration-none small"><i class="bi bi-arrow-left"></i> All jobs</a>
+    <div class="d-flex align-items-center gap-3 mt-3">
+      <div class="company-avatar bg-white">{{ (job.company_name or brand or job.title)[:1]|upper }}</div>
+      <div>
+        <h1 class="h2 mb-1">{{ job.title }}</h1>
+        <div class="text-white-50">{{ job.company_name or brand or '' }}{% if job.department %} · {{ job.department }}{% endif %} · {{ posted_label(job) }}</div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="row g-2 mb-3">
+      {% for k, v, icon in [('Location', job.location, 'geo-alt'), ('Experience', experience_text(job), 'bar-chart'), ('Job type', job.employment_type, 'clock'), ('Department', job.department, 'diagram-3')] if v %}
+      <div class="col-6 col-md-3"><div class="fact"><div class="k"><i class="bi bi-{{ icon }}"></i> {{ k }}</div><div class="v">{{ v }}</div></div></div>
+      {% endfor %}
+    </div>
+    <div class="panel p-4 mb-3">
+      {% if job.required_skill_list %}<h2 class="h6 fw-bold">Key skills</h2><div class="mb-3">{% for s in job.required_skill_list %}<span class="chip">{{ s }}</span>{% endfor %}</div>{% endif %}
+      {% if job.preferred_skill_list %}<h2 class="h6 fw-bold">Good to have</h2><div class="mb-3">{% for s in job.preferred_skill_list %}<span class="chip" style="background:#f1f5f9;color:#334155">{{ s }}</span>{% endfor %}</div>{% endif %}
+      <h2 class="h6 fw-bold">About the role</h2>
+      <div class="job-desc">{{ job.description }}</div>
+    </div>
+    <div class="panel p-3 d-flex flex-wrap align-items-center gap-2">
+      <span class="small fw-semibold me-1">Share this job:</span>
+      {% for s in shares %}<a href="{{ s.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill"><i class="bi bi-{{ s.icon }}"></i> {{ s.name }}</a>{% endfor %}
+    </div>
+    {% if others %}
+    <h2 class="h6 fw-bold mt-4 mb-2">More open roles</h2>
+    <div class="row g-2">
+      {% for o in others %}
+      <div class="col-md-4"><a href="{{ url_for('careers.job', job_id=o.id) }}" class="job-card p-3">
+        <div class="fw-semibold">{{ o.title }}</div>
+        <div class="meta">{% if o.location %}<span><i class="bi bi-geo-alt"></i> {{ o.location }}</span>{% endif %}{% if experience_text(o) %}<span>{{ experience_text(o) }}</span>{% endif %}</div>
+      </a></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-lg-4" id="apply">
+    <form method="post" action="{{ url_for('careers.apply', job_id=job.id) }}" enctype="multipart/form-data" class="panel p-4 sticky-apply">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h2 class="h5 fw-bold mb-1">Apply for this job</h2>
+      <p class="small text-muted mb-3">Takes about 2 minutes.</p>
+      <div class="mb-2"><label class="form-label small fw-semibold">Full name *</label><input name="full_name" class="form-control" required maxlength="150" autocomplete="name"></div>
+      <div class="mb-2"><label class="form-label small fw-semibold">Email *</label><input name="email" type="email" class="form-control" required maxlength="150" autocomplete="email"></div>
+      <div class="mb-2"><label class="form-label small fw-semibold">Phone</label><input name="phone" class="form-control" maxlength="40" autocomplete="tel"></div>
+      <div class="row g-2 mb-2">
+        <div class="col-6"><label class="form-label small fw-semibold">Current title</label><input name="current_title" class="form-control" maxlength="150"></div>
+        <div class="col-6"><label class="form-label small fw-semibold">Location</label><input name="location" class="form-control" maxlength="150"></div>
+      </div>
+      <div class="mb-2"><label class="form-label small fw-semibold">Notice period</label><input name="notice_period" class="form-control" maxlength="50" placeholder="e.g. 30 days"></div>
+      <div class="mb-3"><label class="form-label small fw-semibold">Resume * <span class="text-muted fw-normal">(PDF, Word, RTF, TXT or photo)</span></label>
+        <input name="resume" type="file" class="form-control" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.jpg,.jpeg,.png" required></div>
+      <div class="d-none" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div class="form-check mb-3 small">
+        <input class="form-check-input" type="checkbox" name="consent" id="consent" required>
+        <label class="form-check-label text-muted" for="consent">I agree that {{ job.company_name or brand or 'the company' }} may store and process my details and resume to assess my application for this and similar roles.</label>
+      </div>
+      <button class="btn btn-primary btn-lg w-100">Submit application</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
