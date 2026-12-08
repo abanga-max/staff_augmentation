@@ -1,5 +1,6 @@
 # Aman
 
-- [interview-agent/](interview-agent/): AI Interview Agent (questions from a JD, recorded answers, AI scoring, camera checks, recruiter report)
-- [docs/interfaces.md](docs/interfaces.md): draft data shapes shared with the other parts
-- [jd-interview-agent/](jd-interview-agent/): **new** JD-based version: one interview per job, for the job board integration
+- [jd-interview-agent/](jd-interview-agent/): **AI Interview Agent** (current). One interview per JD: questions by seniority, recorded answers, AI scoring, camera checks, reports.
+- [staffaug-interview-plugin/](staffaug-interview-plugin/): puts the interview builder inside Mahipal's Staff Augmentation app, without changing his code.
+- [docs/interfaces.md](docs/interfaces.md): how the apps talk to each other.
+- [interview-agent/](interview-agent/): first version (one interview per candidate), kept for reference.
