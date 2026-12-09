@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Candidate Login | CIFL{% endblock %}
+{% block content %}
+<div class="auth">
+  <img class="auth-logo" src="{{ url_for('static', filename='images/cifl-logo.png.png') }}" alt="CIFL Company Logo">
+  <span class="auth-kicker">WELCOME BACK</span>
+  <h1>Candidate Login</h1>
+  <p>Sign in to access your CIFL CareerPilot account.</p>
+  <form method="POST" action="{{ url_for('login') }}">
+    <label for="email">Email address</label>
+    <input type="email" id="email" name="email" placeholder="Enter your registered email" autocomplete="email" required>
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+    <button type="submit" class="btn">Log in</button>
+  </form>
+  <p class="center"><a href="{{ url_for('forgot_password') }}">Forgot your password?</a></p>
+  <p class="center">Don't have an account? <a href="{{ url_for('register') }}">Register here</a></p>
+</div>
+{% endblock %}

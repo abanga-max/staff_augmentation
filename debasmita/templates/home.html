@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Welcome | CIFL CareerPilot{% endblock %}
+{% block content %}
+<div class="home-shell">
+  <section class="home-hero">
+    <span class="eyebrow">WELCOME TO CIFL CAREERPILOT</span>
+    <h1>Your career journey starts here.</h1>
+    <div class="home-accent"></div>
+    <p>Create your professional profile, explore career opportunities, and discover new possibilities with CIFL CareerPilot.</p>
+    <div class="home-actions">
+      <a class="btn" href="{{ url_for('register') }}">Create Candidate Account</a>
+      <a class="outline" href="{{ url_for('login') }}">Candidate Login</a>
+    </div>
+    <div class="home-note">Already registered? <a href="{{ url_for('login') }}">Sign in here</a></div>
+  </section>
+</div>
+{% endblock %}
