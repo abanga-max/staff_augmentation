@@ -94,8 +94,12 @@ def builder(job_id):
         by_email[(a.get("candidate_email") or "").lower()] = a
     matched_emails = {(m.candidate.email or "").lower() for m in matches if m.candidate.email}
     others = [a for a in attempts if (a.get("candidate_email") or "").lower() not in matched_emails]
+    from .models import InterviewEmail
+    emails = {}
+    for e in InterviewEmail.query.filter_by(job_id=job.id).order_by(InterviewEmail.created_at.desc()):
+        emails.setdefault(e.match_id, e)
     return render_template("interview_plugin/builder.html", job=job, agent_job=agent_job, error=error,
-                           settings=settings, matches=matches, by_email=by_email, others=others,
+                           settings=settings, matches=matches, by_email=by_email, others=others, emails=emails,
                            questions=(agent_job or {}).get("questions") or [])
 
 
@@ -112,7 +116,44 @@ def report(interview_id):
     job = _job_or_404(job_id) if job_id else None
     rep = iv.get("report") if isinstance(iv.get("report"), dict) else None
     return render_template("interview_plugin/report.html", iv=iv, rep=rep, job=job,
-                           agent_url=current_app.config["INTERVIEW_AGENT_URL"])
+                           answered=sum(1 for q in iv.get("questions") or [] if q.get("answer")),
+                           serious=SERIOUS_FLAGS)
+
+
+SERIOUS_FLAGS = {"multiple_faces", "phone", "voice_no_lips"}
+MEDIA_KINDS = {"video", "audio", "snapshot"}
+
+
+@bp.route("/media/<int:answer_id>/<kind>")
+@bp.route("/media/<int:answer_id>/<kind>/<int:n>")
+def media(answer_id, kind, n=None):
+    """Recordings and snapshots, passed through from the interview agent (logged-in users only)."""
+    if kind not in MEDIA_KINDS or (kind == "snapshot") != (n is not None):
+        abort(404)
+    r = client.media(answer_id, kind, n, request.headers.get("Range"))
+    if r is None:
+        abort(404)
+    keep = ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag")
+    headers = {k: r.headers[k] for k in keep if k in r.headers}
+    headers["Cache-Control"] = "private, no-store"
+
+    def body():
+        try:
+            yield from r.iter_content(64 * 1024)
+        finally:
+            r.close()
+    return current_app.response_class(body(), status=r.status_code, headers=headers, direct_passthrough=True)
+
+
+@bp.route("/report/<int:interview_id>/evaluate", methods=["POST"])
+def re_evaluate(interview_id):
+    try:
+        client.evaluate(interview_id)
+        flash("Scoring again. This page refreshes when it's done.", "info")
+    except AgentError as exc:
+        flash(f"Interview agent: {exc}", "warning")
+    job_id = request.form.get("job", type=int)
+    return redirect(url_for("interviews.report", interview_id=interview_id, job=job_id))
 
 
 # ----- actions -----
@@ -219,15 +260,266 @@ def invite(job_id, match_id):
         abort(404)
     if not m.candidate.email:
         flash(f"{m.candidate.full_name} has no email address. Add one to their profile first.", "warning")
-        return _back(job_id, "#candidates")
+        return redirect(_safe_next() or url_for("interviews.builder", job_id=job_id) + "#candidates")
     try:
         out = client.invite(m.job, m.candidate.full_name, m.candidate.email)
     except AgentError as exc:
         flash(f"Interview: {exc}", "warning")
-        return _back(job_id, "#candidates")
+        return redirect(_safe_next() or url_for("interviews.builder", job_id=job_id) + "#candidates")
     if m.stage in ("Applied", "Identified", "Shortlisted", "Contacted"):
         m.stage = "Interview"
         db.session.commit()
     _audit("interview_invite", f"JD #{job_id} candidate #{m.candidate_id}: interview link created")
-    flash(f"Interview link for {m.candidate.full_name} — send it to {m.candidate.email}: {out['interview_link']}", "success")
-    return _back(job_id, "#candidates")
+    if out.get("resumed"):
+        flash(f"{m.candidate.full_name} already has an interview for this job, so they keep the same link. "
+              "Nothing new was created.", "info")
+    return redirect(url_for("interviews.email", job_id=job_id, match_id=m.id, next=_safe_next()))
+
+
+# ----- invitation email -----
+
+def _safe_next():
+    nxt = request.values.get("next") or ""
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") else ""
+
+
+def _attempt_for(job, email):
+    """The candidate's latest interview attempt for this JD (by email), or None."""
+    email = (email or "").lower()
+    return next((r for r in client.results(job) if (r.get("candidate_email") or "").lower() == email), None)
+
+
+@bp.route("/jobs/<int:job_id>/email/<int:match_id>", methods=["GET", "POST"])
+def email(job_id, match_id):
+    """Write and send (or copy) the candidate's invitation, and see what was sent before.
+    Without ?round= it's the AI interview invitation; with ?round=<id> it's the invitation to that round."""
+    from flask_login import current_user
+    from . import mailer
+    from .models import InterviewEmail, InterviewRound
+    db, _, MatchResult = _his()
+    m = db.get_or_404(MatchResult, match_id)
+    if m.job_id != job_id:
+        abort(404)
+    back = _safe_next() or url_for("interviews.builder", job_id=job_id) + "#candidates"
+    c = m.candidate
+    rnd = None
+    if request.values.get("round"):
+        rnd = db.session.get(InterviewRound, request.values.get("round", type=int))
+        if rnd is None or rnd.match_id != m.id:
+            abort(404)
+        if not c.email:
+            flash(f"{c.full_name} has no email address. Add one to their profile first.", "warning")
+            return redirect(back)
+        attempt = None
+    else:
+        try:
+            attempt = _attempt_for(m.job, c.email)
+        except AgentError as exc:
+            flash(f"Interview agent: {exc}", "warning")
+            return redirect(back)
+        if attempt is None:
+            flash(f"{c.full_name} hasn't been sent an interview yet. Press Send interview first.", "warning")
+            return redirect(back)
+
+    if request.method == "POST":
+        method = request.form.get("method", "sent")
+        subject = (request.form.get("subject") or "").strip()[:300]
+        body = (request.form.get("body") or "").strip()
+        if method not in InterviewEmail.METHODS or not subject or not body:
+            abort(400)
+        if method == "sent":
+            if not mailer.configured():
+                flash("Sending from the app isn't set up yet. Use Open in email app or Copy message.", "warning")
+                return redirect(request.full_path)
+            try:
+                mailer.send(c.email, subject, body, reply_to=getattr(current_user, "email", None))
+            except Exception as exc:   # SMTP problems: show them, don't log it as sent
+                flash(f"The email couldn't be sent: {exc}", "danger")
+                return redirect(request.full_path)
+        db.session.add(InterviewEmail(match_id=m.id, job_id=job_id, candidate_id=c.id,
+                                      interview_id=attempt["interview_id"] if attempt else None,
+                                      to_email=c.email, subject=subject, body=body, method=method,
+                                      sent_by_id=current_user.id, sent_by_name=current_user.full_name))
+        db.session.commit()
+        what = f"round {rnd.number} invitation" if rnd else "invitation"
+        _audit("interview_email", f"JD #{job_id} candidate #{c.id}: {what} {method}")
+        if method != "sent":
+            return ("", 204)   # copy / email app happen in the browser; this only records it
+        flash(f"{what.capitalize()} emailed to {c.full_name} ({c.email}).", "success")
+        return redirect(back)
+
+    iv = {}
+    if rnd:
+        subject, body = mailer.round_message(c.full_name, m.job.title, rnd, current_user.full_name)
+    else:
+        try:
+            iv = client.interview(attempt["interview_id"]) or {}
+            cfg = client.settings()
+        except AgentError as exc:
+            flash(f"Interview agent: {exc}", "warning")
+            return redirect(back)
+        subject, body = mailer.default_message(c.full_name, m.job.title, attempt["interview_link"],
+                                               len(iv.get("questions") or []), iv.get("estimated_minutes") or "15",
+                                               iv.get("expires_at"), cfg.get("camera_required", True),
+                                               cfg.get("proctoring", True), current_user.full_name)
+    history = (InterviewEmail.query.filter_by(match_id=m.id)
+               .order_by(InterviewEmail.created_at.desc()).all())
+    return render_template("interview_plugin/email.html", m=m, c=c, job=m.job, attempt=attempt, iv=iv, rnd=rnd,
+                           subject=subject, body=body, history=history, back=back,
+                           can_send=mailer.configured(), next=_safe_next())
+
+
+# ----- rounds -----
+
+def _match_or_404(match_id):
+    db, _, MatchResult = _his()
+    return db, db.get_or_404(MatchResult, match_id)
+
+
+def _sync_ai_round(db, m, attempt):
+    """Round for the AI screening, kept in step with the agent: added when the interview is sent,
+    and waiting for the recruiter's decision once it's scored."""
+    from .models import InterviewRound
+    if attempt is None:
+        return
+    r = InterviewRound.query.filter_by(match_id=m.id, kind="ai", interview_id=attempt["interview_id"]).first()
+    if r is None:
+        last = db.session.query(db.func.max(InterviewRound.number)).filter_by(match_id=m.id).scalar() or 0
+        r = InterviewRound(match_id=m.id, job_id=m.job_id, candidate_id=m.candidate_id, number=last + 1,
+                           kind="ai", interview_id=attempt["interview_id"], status="scheduled")
+        db.session.add(r)
+    if r.status == "scheduled" and attempt.get("overall_score") is not None:
+        r.status = "pending"
+    db.session.commit()
+
+
+@bp.route("/rounds/<int:match_id>")
+def rounds(match_id):
+    """A candidate's interview rounds for one JD: the AI screening, then rounds the recruiter schedules."""
+    from .models import InterviewRound
+    db, m = _match_or_404(match_id)
+    attempt, error = None, None
+    if m.candidate.email:
+        try:
+            attempt = _attempt_for(m.job, m.candidate.email)
+        except AgentError as exc:
+            error = str(exc)
+    _sync_ai_round(db, m, attempt)
+    items = InterviewRound.query.filter_by(match_id=m.id).order_by(InterviewRound.number).all()
+    next_number = (items[-1].number + 1) if items else 1
+    return render_template("interview_plugin/rounds.html", m=m, c=m.candidate, job=m.job, rounds=items,
+                           attempt=attempt, error=error, next_number=next_number, kinds=InterviewRound.KINDS,
+                           results=InterviewRound.RESULTS, back=_safe_next())
+
+
+@bp.route("/rounds/<int:match_id>/add", methods=["POST"])
+def add_round(match_id):
+    from datetime import datetime
+    from flask_login import current_user
+    from .models import InterviewRound
+    db, m = _match_or_404(match_id)
+    kind = request.form.get("kind", "live")
+    if kind not in InterviewRound.KINDS or kind == "ai":
+        abort(400)
+    try:
+        when = datetime.strptime(request.form.get("scheduled_at", ""), "%Y-%m-%dT%H:%M")
+    except ValueError:
+        flash("Pick a date and time for the round.", "warning")
+        return redirect(url_for("interviews.rounds", match_id=m.id))
+    link = (request.form.get("meeting_link") or "").strip()[:500]
+    if link and not link.startswith(("https://", "http://")):
+        flash("The meeting link should start with https://", "warning")
+        return redirect(url_for("interviews.rounds", match_id=m.id))
+    last = db.session.query(db.func.max(InterviewRound.number)).filter_by(match_id=m.id).scalar() or 0
+    r = InterviewRound(match_id=m.id, job_id=m.job_id, candidate_id=m.candidate_id, number=last + 1, kind=kind,
+                       scheduled_at=when, duration_minutes=_int(request.form.get("duration"), 45, 5, 480),
+                       interviewer=(request.form.get("interviewer") or "").strip()[:150] or None,
+                       meeting_link=link or None, notes=(request.form.get("notes") or "").strip() or None,
+                       created_by_name=current_user.full_name)
+    db.session.add(r)
+    if m.stage in ("Applied", "Identified", "Shortlisted", "Contacted"):
+        m.stage = "Interview"
+    db.session.commit()
+    _audit("interview_round", f"JD #{m.job_id} candidate #{m.candidate_id}: round {r.number} scheduled")
+    if request.form.get("action") == "email":
+        return redirect(url_for("interviews.email", job_id=m.job_id, match_id=m.id, round=r.id,
+                                next=url_for("interviews.rounds", match_id=m.id)))
+    flash(f"Round {r.number} scheduled for {r.scheduled_at.strftime('%a %d %b, %H:%M')}.", "success")
+    return redirect(url_for("interviews.rounds", match_id=m.id))
+
+
+@bp.route("/rounds/round/<int:round_id>", methods=["POST"])
+def update_round(round_id):
+    from .models import InterviewRound
+    db, _, _ = _his()
+    r = db.get_or_404(InterviewRound, round_id)
+    status = request.form.get("status")
+    if request.form.get("action") == "delete" and r.kind != "ai":
+        db.session.delete(r)
+        db.session.commit()
+        flash(f"Round {r.number} removed.", "info")
+        return redirect(url_for("interviews.rounds", match_id=r.match_id))
+    if status not in InterviewRound.RESULTS:
+        abort(400)
+    r.status = status
+    if "notes" in request.form:
+        r.notes = (request.form.get("notes") or "").strip() or None
+    db.session.commit()
+    _audit("interview_round", f"JD #{r.job_id} candidate #{r.candidate_id}: round {r.number} -> {status}")
+    flash(f"Round {r.number}: {r.status_label}.", "success")
+    return redirect(url_for("interviews.rounds", match_id=r.match_id))
+
+
+# ----- applications -----
+
+@bp.route("/applications")
+def applications():
+    """Every candidate x JD in the pipeline (applied through the careers page or found by search),
+    with their interview, its score, and the invitation emails."""
+    from app.models import Candidate, JobDescription
+    from .models import InterviewEmail
+    db, _, MatchResult = _his()
+    stage = request.args.get("stage", "")
+    job_filter = request.args.get("job", type=int)
+    q = (request.args.get("q") or "").strip()
+
+    query = MatchResult.query.join(Candidate).join(JobDescription)
+    if stage in MatchResult.STAGES:
+        query = query.filter(MatchResult.stage == stage)
+    if job_filter:
+        query = query.filter(MatchResult.job_id == job_filter)
+    if q:
+        like = f"%{q}%"
+        query = query.filter(db.or_(Candidate.full_name.ilike(like), Candidate.email.ilike(like),
+                                    Candidate.current_title.ilike(like)))
+    rows = query.order_by(MatchResult.updated_at.desc()).limit(500).all()
+
+    error, agent_jobs, attempts = None, {}, {}
+    try:
+        agent_jobs = client.all_jobs()
+        for job in {r.job for r in rows}:
+            if client.jd_id(job) in agent_jobs:
+                for a in client.results(job):   # latest first: keep the newest attempt per email
+                    attempts.setdefault((job.id, (a.get("candidate_email") or "").lower()), a)
+    except AgentError as exc:
+        error = str(exc)
+    from .models import InterviewRound
+    for m in rows:   # the AI screening counts as a round once it's been sent
+        _sync_ai_round(db, m, attempts.get((m.job_id, (m.candidate.email or "").lower())))
+    rounds = {}
+    if rows:
+        for r in (InterviewRound.query.filter(InterviewRound.match_id.in_([m.id for m in rows]))
+                  .order_by(InterviewRound.number)):
+            rounds.setdefault(r.match_id, []).append(r)
+    emails = {}
+    if rows:
+        for e in (InterviewEmail.query.filter(InterviewEmail.match_id.in_([r.id for r in rows]))
+                  .order_by(InterviewEmail.created_at.desc())):
+            emails.setdefault(e.match_id, e)
+    stage_counts = dict(db.session.query(MatchResult.stage, db.func.count(MatchResult.id))
+                        .group_by(MatchResult.stage).all())
+    return render_template("interview_plugin/applications.html", rows=rows, stage=stage, job_filter=job_filter,
+                           q=q, stages=MatchResult.STAGES, stage_counts=stage_counts,
+                           jobs=JobDescription.query.order_by(JobDescription.title).all(),
+                           agent_jobs=agent_jobs, attempts=attempts, emails=emails, rounds=rounds, error=error,
+                           jd_id=client.jd_id)

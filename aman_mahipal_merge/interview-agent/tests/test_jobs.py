@@ -10,6 +10,7 @@ from pathlib import Path
 os.environ["AI_MOCK"] = "1"
 os.environ["ADMIN_TOKEN"] = ""
 os.environ["INTEGRATION_KEY"] = "test-key"
+os.environ["OPEN_JOB_LINKS"] = "1"   # this test covers the open link; off by default
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp(prefix="jd-agent-test-"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -88,3 +89,16 @@ def test_job_board_invites_candidate_and_reads_results():
         assert len(rows) == 1 and rows[0]["candidate_email"] == "ravi@x.com"
         assert rows[0]["interview_link"] == first["interview_link"] and rows[0]["overall_score"] is None
         assert c.get("/api/jobs/nope/results", headers=KEY).status_code == 404
+
+
+def test_open_job_link_is_off_unless_switched_on():
+    from app import config
+    with TestClient(app) as c:
+        token = c.post("/api/jobs", json={**JD, "jd_id": "board-closed-link"}, headers=KEY).json()["interview_link"].rsplit("/", 1)[-1]
+        config.OPEN_JOB_LINKS = False
+        try:
+            assert c.get(f"/api/job/{token}").json()["invite_only"] is True
+            r = c.post(f"/api/job/{token}/start", json={"candidate_name": "Walk In", "candidate_email": "walk@in.com"})
+            assert r.status_code == 403 and "invitation only" in r.json()["detail"]
+        finally:
+            config.OPEN_JOB_LINKS = True

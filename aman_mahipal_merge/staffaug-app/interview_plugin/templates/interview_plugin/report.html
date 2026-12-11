@@ -1,17 +1,52 @@
 {% extends "base.html" %}
+{% from "_macros.html" import csrf %}
 {% block title %}Interview report · {{ iv.candidate_name }}{% endblock %}
+{% macro mmss(t) %}{% if t is not none %}{{ (t // 60)|int }}:{{ '%02d' % ((t % 60)|int) }}{% endif %}{% endmacro %}
 {% block content %}
-<div class="small text-muted mb-1"><a href="{{ url_for('interviews.index') }}">Interviews</a>
+<style>
+  .iv-media-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  @media (max-width:900px){.iv-media-row{grid-template-columns:1fr}}
+  .iv-media-row video{width:100%;border-radius:8px;background:#000;max-height:340px}
+  .iv-chip{display:inline-block;font-size:12px;border:1px solid #dee2e6;border-radius:999px;padding:2px 10px;margin:0 6px 6px 0;background:#f8f9fa;color:inherit}
+  .iv-chip.serious{border-color:#f1aeb5;background:#f8d7da}
+  button.iv-chip{cursor:pointer}
+  button.iv-chip:hover{border-color:#6c757d}
+  .iv-snaps{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .iv-snaps figure{margin:0;width:150px}
+  .iv-snaps img{width:150px;border-radius:6px;border:1px solid #dee2e6}
+  .iv-snaps figcaption{font-size:11px;color:#6c757d}
+  @media print{.noprint,.sidebar,nav{display:none!important}}
+</style>
+
+<div class="small text-muted mb-1 noprint"><a href="{{ url_for('interviews.index') }}">Interviews</a>
   {% if job %}<i class="bi bi-chevron-right small"></i> <a href="{{ url_for('interviews.builder', job_id=job.id) }}#candidates">{{ job.title }}</a>{% endif %}</div>
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
   <div>
     <h3 class="page-title mb-0">{{ iv.candidate_name }}</h3>
-    <div class="text-muted">{{ iv.candidate_email }} · {{ iv.role_title }} · {{ (iv.seniority or '')|capitalize }} level · {{ iv.stage_label }}</div>
+    <div class="text-muted">{{ iv.candidate_email }} · {{ iv.role_title }} · {{ (iv.seniority or '')|capitalize }} level · {{ iv.stage_label }}
+      {% if iv.submitted_at %}· submitted {{ iv.submitted_at.replace('T', ' ')[:16] }}{% endif %}</div>
   </div>
-  <a href="{{ agent_url }}/admin/report/{{ iv.id }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">Recordings &amp; full details <i class="bi bi-box-arrow-up-right"></i></a>
+  <div class="d-flex gap-2 noprint">
+    {% if iv.status in ['submitted', 'evaluated', 'failed', 'in_progress'] %}
+    <form method="post" action="{{ url_for('interviews.re_evaluate', interview_id=iv.id) }}"
+          onsubmit="return confirm('Run the transcription and scoring again?');">{{ csrf() }}
+      <input type="hidden" name="job" value="{{ job.id if job else '' }}">
+      <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-repeat"></i>
+        {{ 'Score now (candidate did not finish)' if iv.status == 'in_progress' else 'Re-run scoring' }}</button>
+    </form>
+    {% endif %}
+    {% if rep %}<button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Print / PDF</button>{% endif %}
+  </div>
 </div>
+
+{% if iv.status == 'failed' %}<div class="alert alert-danger">Scoring failed: {{ iv.error }}</div>{% endif %}
+{% if iv.status in ['submitted', 'evaluating'] %}<div class="alert alert-info">Transcribing and scoring the answers… this page refreshes by itself.</div>{% endif %}
+{% if iv.status == 'in_progress' %}<div class="alert alert-secondary">The candidate has answered {{ answered }} of {{ (iv.questions or [])|length }} questions so far.</div>{% endif %}
+
 {% if not rep %}
+  {% if iv.status not in ['submitted', 'evaluating', 'failed'] %}
   <div class="card p-3 text-muted">No report yet. It appears here once the candidate finishes and the answers are scored.</div>
+  {% endif %}
 {% else %}
 <div class="row g-3 mb-3">
   <div class="col-md-4"><div class="card p-3 h-100 text-center">
@@ -29,21 +64,102 @@
     {% if rep.follow_up_questions %}<div class="small fw-semibold">Ask in the next interview</div><ol class="small ps-3 mb-0">{% for x in rep.follow_up_questions %}<li>{{ x }}</li>{% endfor %}</ol>{% endif %}
   </div></div>
 </div>
+
+{% set g = rep.integrity %}
+{% if g %}
+<div class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h6 class="fw-bold mb-0">Integrity review</h6><span class="badge text-bg-light border">{{ g.label }}</span>
+  </div>
+  {% if g.counts %}
+    <div>{% for c in g.counts %}<span class="iv-chip {{ 'serious' if c.serious }}"><b>{{ c.count }}×</b> {{ c.label }}</span>{% endfor %}</div>
+  {% else %}
+    <div class="small text-muted">{{ 'Nothing was flagged during the answers.' if g.checked else "The camera checks didn't run for this interview (the candidate's device couldn't start them)." }}</div>
+  {% endif %}
+  <div class="small text-muted mt-2">Automatic checks during the answers: eye direction, head position, people and phones in view, voice without lip movement,
+    silence, background noise, full screen, copy/paste and switching tabs or windows. Webcam checks are approximate (glasses, lighting and looking away
+    to think can trigger them). <b>They don't change the score.</b> Click a moment under an answer to watch it in the recording.</div>
+</div>
+{% endif %}
+
+{% if iv.details_field_defs %}
+<div class="card p-3 mb-3">
+  <h6 class="fw-bold">Candidate details</h6>
+  {% if iv.details_answers %}
+  <table class="table table-sm small mb-1">{% for f in iv.details_field_defs %}<tr><th style="width:45%">{{ f.label }}</th><td>{{ iv.details_answers.get(f.key, '–') }}</td></tr>{% endfor %}</table>
+  <div class="small text-muted">Filled in by the candidate on a form. Not part of the score.</div>
+  {% else %}<div class="small text-muted">Not submitted yet.</div>{% endif %}
+</div>
+{% endif %}
+
+<h6 class="fw-bold mt-2">Answers</h6>
 {% for q in rep.questions or [] %}
 <div class="card p-3 mb-2">
   <div class="d-flex justify-content-between gap-2">
     <div><span class="badge text-bg-light border">{{ q.category|capitalize }}</span> <b>Q{{ q.position }}.</b> {{ q.question }}</div>
     <div class="text-nowrap fw-bold">{{ q.score }}/10</div>
   </div>
-  {% if q.reasoning %}<div class="small mt-2">{{ q.reasoning }}</div>{% endif %}
-  <div class="row small mt-1">
-    {% if q.covered %}<div class="col-md-6"><span class="text-success fw-semibold">Covered:</span> {{ q.covered|join('; ') }}</div>{% endif %}
-    {% if q.missed %}<div class="col-md-6"><span class="text-danger fw-semibold">Missed:</span> {{ q.missed|join('; ') }}</div>{% endif %}
+  {% if q.duration_seconds %}<div class="small text-muted">Answered in {{ q.duration_seconds|round|int }}s</div>{% endif %}
+
+  <div class="{{ 'iv-media-row' if q.has_video }} mt-2">
+    {% if q.answer_id and q.has_video %}
+      <div><video id="vid-{{ q.position }}" controls preload="metadata" src="{{ url_for('interviews.media', answer_id=q.answer_id, kind='video') }}"></video></div>
+    {% endif %}
+    <div>
+      {% if q.reasoning %}<div class="small">{{ q.reasoning }}</div>{% endif %}
+      {% if q.covered %}<div class="small mt-1"><span class="text-success fw-semibold">Covered:</span> {{ q.covered|join('; ') }}</div>{% endif %}
+      {% if q.missed %}<div class="small mt-1"><span class="text-danger fw-semibold">Missed:</span> {{ q.missed|join('; ') }}</div>{% endif %}
+      {% if q.red_flags %}<div class="small text-danger mt-1">Red flags: {{ q.red_flags|join('; ') }}</div>{% endif %}
+    </div>
   </div>
-  {% if q.red_flags %}<div class="small text-danger mt-1">Red flags: {{ q.red_flags|join('; ') }}</div>{% endif %}
-  {% if q.transcript %}<details class="mt-1"><summary class="small text-muted">What they said</summary><div class="small mt-1" style="white-space:pre-line">{{ q.transcript }}</div></details>{% endif %}
+
+  {% if q.answer_id and not q.has_video %}
+    <audio class="w-100 mt-2" controls preload="none" src="{{ url_for('interviews.media', answer_id=q.answer_id, kind='audio') }}"></audio>
+  {% endif %}
+
+  {% if q.answer_id %}
+    {% set evs = q.proctor_events or [] %}
+    {% if evs %}
+    <div class="mt-2">
+      <div class="small fw-semibold mb-1">Camera check moments</div>
+      {% for e in evs %}
+        {% set timed = e.t is not none and e.type != 'noisy' %}
+        {% set txt %}{% if timed %}{{ mmss(e.t) }} · {% endif %}{{ e.label }}{% if e.d and e.d >= 1 %} ({{ e.d|round|int }}s){% endif %}{% endset %}
+        {% if q.has_video and timed %}
+          <button type="button" class="iv-chip {{ 'serious' if e.type in serious }}" onclick="ivSeek({{ q.position }}, {{ e.t }})">▶ {{ txt }}</button>
+        {% else %}
+          <span class="iv-chip {{ 'serious' if e.type in serious }}">{{ txt }}</span>
+        {% endif %}
+      {% endfor %}
+      <div class="iv-snaps">
+        {% for e in evs if e.snap is not none %}
+        <figure><img loading="lazy" alt="" src="{{ url_for('interviews.media', answer_id=q.answer_id, kind='snapshot', n=e.snap) }}">
+          <figcaption>{{ mmss(e.t) }} · {{ e.label }}</figcaption></figure>
+        {% endfor %}
+      </div>
+    </div>
+    {% elif q.proctor_status == 'ready' %}
+    <div class="small text-muted mt-2">✓ Camera checks: nothing flagged during this answer.</div>
+    {% endif %}
+  {% endif %}
+
+  <details class="mt-2"><summary class="small text-muted">What they said (transcript)</summary>
+    <div class="small mt-1" style="white-space:pre-line">{{ q.transcript or '(no answer)' }}</div></details>
 </div>
 {% endfor %}
-<div class="small text-muted mt-2">Scores are based only on what the candidate said. Integrity flags never change the score. A recruiter makes the final decision.</div>
+<div class="small text-muted mt-2">Scores are based only on what the candidate said. The video and camera checks are for the recruiter to review and never change the score. A recruiter makes the final decision.</div>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function ivSeek(position, t) {
+  const v = document.getElementById("vid-" + position);
+  if (!v) return;
+  v.scrollIntoView({behavior: "smooth", block: "center"});
+  const go = () => { try { v.currentTime = Math.max(0, t - 1); v.play(); } catch (e) {} };
+  if (v.readyState >= 1) go(); else v.addEventListener("loadedmetadata", go, {once: true});
+}
+{% if iv.status in ['submitted', 'evaluating'] %}setTimeout(() => location.reload(), 5000);{% endif %}
+</script>
 {% endblock %}

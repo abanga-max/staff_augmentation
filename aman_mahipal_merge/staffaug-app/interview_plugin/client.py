@@ -82,6 +82,11 @@ def _call(method, path, timeout=TIMEOUT, **kwargs):
 
 # ----- the JD -----
 
+def all_jobs():
+    """Every JD the agent knows, keyed by jd_id (admin view)."""
+    return {j.get("jd_id"): j for j in _call("GET", "/api/admin/jobs") or [] if j.get("jd_id")}
+
+
 def find_job(job):
     """The agent's interview template for this JD (admin view), or None."""
     want = jd_id(job)
@@ -157,3 +162,32 @@ def results(job):
 
 def interview(interview_id):
     return _call("GET", f"/api/admin/interviews/{interview_id}")
+
+
+def evaluate(interview_id):
+    """Run the transcription and scoring again (the agent does it in the background)."""
+    return _call("POST", f"/api/admin/interviews/{interview_id}/evaluate")
+
+
+def media(answer_id, kind, n=None, range_header=None):
+    """Stream an answer's video, audio or a camera-check snapshot from the agent.
+
+    Returns the open requests.Response (or None if it isn't there). The browser only ever talks to
+    this app, so the agent's address and admin token never reach it."""
+    base = current_app.config.get("INTERVIEW_AGENT_URL")
+    if not base:
+        return None
+    path = f"/api/admin/answers/{answer_id}/{kind}" + (f"/{n}" if n is not None else "")
+    headers = {}
+    if current_app.config.get("INTERVIEW_AGENT_ADMIN_TOKEN"):
+        headers["X-Admin-Token"] = current_app.config["INTERVIEW_AGENT_ADMIN_TOKEN"]
+    if range_header:
+        headers["Range"] = range_header   # lets the video player jump to a moment
+    try:
+        r = requests.get(base + path, headers=headers, stream=True, timeout=TIMEOUT)
+    except requests.RequestException:
+        return None
+    if r.status_code not in (200, 206):
+        r.close()
+        return None
+    return r

@@ -49,14 +49,13 @@
   </div>
   <div class="col-lg-5">
     <div class="card p-3 h-100">
-      <h6 class="fw-bold"><i class="bi bi-link-45deg"></i> Share</h6>
+      <h6 class="fw-bold"><i class="bi bi-send"></i> Sending interviews</h6>
       {% if a.status == 'live' %}
-        <div class="small text-muted mb-1">Anyone can apply with this link (they type their name and email):</div>
-        <div class="input-group input-group-sm"><input class="form-control" value="{{ a.link }}" readonly id="jobLink">
-          <button type="button" class="btn btn-outline-secondary" onclick="navigator.clipboard.writeText(document.getElementById('jobLink').value);this.textContent='Copied'">Copy</button></div>
-        <div class="small text-muted mt-2">For candidates already in the database, use <b>Send interview</b> below: their name and email are filled in for them.</div>
+        <div class="small">Interviews only go to candidates the TA team has added to the system.
+          Press <b>Send interview</b> next to a candidate below: they get their own personal link, with their name and email already filled in.</div>
+        <div class="small text-muted mt-2">There's no public link, so nobody can sign themselves up.</div>
       {% else %}
-        <div class="small text-muted">Approve the questions to get the interview link.</div>
+        <div class="small text-muted">Approve the questions, then send the interview to candidates below.</div>
       {% endif %}
       <div class="small text-muted mt-3">{{ a.candidates_started }} started · {{ a.candidates_completed }} completed{% if a.estimated_minutes %} · about {{ a.estimated_minutes }} min per interview{% endif %}</div>
     </div>
@@ -115,11 +114,13 @@
           <div class="small text-muted">{{ c.email or 'no email' }}</div></td>
         <td>{{ '%.0f' % m.score }}</td>
         <td><span class="badge text-bg-light border">{{ m.stage }}</span></td>
-        <td class="small">{% if r %}{{ r.stage_label }}{% if r.overall_score is not none %} · <b>{{ '%.1f' % r.overall_score }}/10</b>{% endif %}{% else %}<span class="text-muted">Not sent</span>{% endif %}</td>
+        <td class="small">{% if r %}{{ r.stage_label }}{% if r.overall_score is not none %} · <b>{{ '%.1f' % r.overall_score }}/10</b>{% endif %}{% else %}<span class="text-muted">Not sent</span>{% endif %}
+          {% set e = emails.get(m.id) %}{% if e %}<div class="text-muted">Invitation: {{ e.method_label|lower }} {{ e.created_at.strftime('%d %b') }}</div>{% endif %}</td>
         <td class="text-end text-nowrap">
           {% if r and r.overall_score is not none %}
             <a href="{{ url_for('interviews.report', interview_id=r.interview_id, job=job.id) }}" class="btn btn-sm btn-primary">View report</a>
           {% elif r %}
+            <a href="{{ url_for('interviews.email', job_id=job.id, match_id=m.id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-envelope"></i> {{ 'Email again' if e else 'Email' }}</a>
             <button type="button" class="btn btn-sm btn-outline-secondary" onclick="navigator.clipboard.writeText('{{ r.interview_link }}');this.textContent='Copied'">Copy link</button>
           {% elif a.status == 'live' and c.email %}
             <form method="post" action="{{ url_for('interviews.invite', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
@@ -134,7 +135,8 @@
   </table>
   </div>
   {% if others %}
-  <h6 class="fw-bold mt-3">Applied through the shared link</h6>
+  <h6 class="fw-bold mt-3">Not linked to a candidate in the system</h6>
+  <div class="small text-muted mb-1">Interviews whose email doesn't match any candidate here (for example, the email was changed on the profile).</div>
   <table class="table table-sm mb-0">
     <tbody>{% for r in others %}
       <tr><td>{{ r.candidate_name }} <span class="small text-muted">{{ r.candidate_email }}</span></td>

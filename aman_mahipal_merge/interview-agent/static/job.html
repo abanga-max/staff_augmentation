@@ -59,6 +59,7 @@ async function init() {
   catch (e) { return message("Link not valid", "This interview link is not valid. Please check the link or contact the recruiting team."); }
   document.title = `${job.role_title} – Screening Interview`;
   if (job.closed) return message("This interview has closed", `The interview for ${job.role_title} is no longer taking candidates.`);
+  if (job.invite_only) return message("Invitation only", `The interview for ${job.role_title} is by invitation only. Please use the personal link your recruiter emailed you, or contact the recruiting team.`);
   if (!job.open) return message("This interview isn't open yet", `The interview for ${job.role_title} is still being prepared. Please check back soon.`);
   $("role").textContent = job.role_title;
   $("meta").innerHTML = [job.location, ({ full_time: "Full-time", part_time: "Part-time", contract: "Contract" })[job.employment_type] || job.employment_type]
