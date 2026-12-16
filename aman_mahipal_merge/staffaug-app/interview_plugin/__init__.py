@@ -4,7 +4,10 @@ Adds Aman's interview builder to that app without changing its code:
   * an "Interviews" link in the sidebar and an /interviews page listing every JD's interview,
   * an "AI screening interview" panel on each JD page,
   * the full builder per JD: seniority, generate, edit / reorder / remove, add a question by type,
-    approve & go live, close / reopen, share link, send to matched candidates, scores and reports.
+    approve & go live, close / reopen, share link, send to matched candidates, scores and reports,
+  * the invitation email after "Send interview" (send it from the app if INTERVIEW_MAIL_* is set, or open it in
+    your email app / copy it), with a log of what was sent (its own table, interview_emails),
+  * an "Applications" page: every candidate x JD in the pipeline with their interview, score and invitation.
 
 The AI work and the candidate's camera interview stay in the AI Interview Agent (aman/jd-interview-agent).
 
@@ -24,14 +27,19 @@ from .views import bp
 
 __all__ = ["register"]
 
-_SETTINGS = ("INTERVIEW_AGENT_URL", "INTERVIEW_AGENT_KEY", "INTERVIEW_AGENT_ADMIN_TOKEN")
+_SETTINGS = ("INTERVIEW_AGENT_URL", "INTERVIEW_AGENT_KEY", "INTERVIEW_AGENT_ADMIN_TOKEN",
+             # Optional: send invitation emails from the app. Empty = recruiters copy / open in their email app.
+             "INTERVIEW_MAIL_SERVER", "INTERVIEW_MAIL_PORT", "INTERVIEW_MAIL_USERNAME", "INTERVIEW_MAIL_PASSWORD",
+             "INTERVIEW_MAIL_FROM", "INTERVIEW_MAIL_TLS")
 
 
 def register(app, inject: bool = True):
-    """Switch the plug-in on. inject=False adds only the /interviews pages (no sidebar link or JD panel)."""
+    """Switch the plug-in on. inject=False adds only the /interviews pages (no sidebar links or JD panel)."""
     for key in _SETTINGS:
         app.config.setdefault(key, os.environ.get(key, ""))
     app.config["INTERVIEW_AGENT_URL"] = (app.config["INTERVIEW_AGENT_URL"] or "").rstrip("/")
+    from .models import create_table
+    create_table(app)
     app.register_blueprint(bp)
     if inject:
         app.after_request(_inject)
@@ -51,10 +59,14 @@ def _inject(response):
     if endpoint.startswith("careers.") or endpoint.startswith("auth."):
         return response
     html = response.get_data(as_text=True)
-    active = " active" if endpoint.startswith("interviews.") else ""
-    link = (f'<li><a class="nav-link{active}" href="/interviews/"><i class="bi bi-camera-video"></i> '
-            f'Interviews</a></li>')
-    html, n = _NAV_AFTER.subn(lambda m: m.group(1) + "\n        " + link, html, count=1)
+    on_apps = endpoint == "interviews.applications"
+    apps_active = " active" if on_apps else ""
+    iv_active = " active" if endpoint.startswith("interviews.") and not on_apps else ""
+    links = (f'<li><a class="nav-link{apps_active}" href="/interviews/applications"><i class="bi bi-inboxes"></i> '
+             f'Applications</a></li>\n        '
+             f'<li><a class="nav-link{iv_active}" href="/interviews/"><i class="bi bi-camera-video"></i> '
+             f'Interviews</a></li>')
+    html, n = _NAV_AFTER.subn(lambda m: m.group(1) + "\n        " + links, html, count=1)
     if endpoint == "jobs.detail" and request.view_args and "job_id" in request.view_args:
         panel = _panel(request.view_args["job_id"])
         m = _MATCHES_CARD.search(html)

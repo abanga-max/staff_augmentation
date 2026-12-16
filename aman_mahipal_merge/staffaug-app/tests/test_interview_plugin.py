@@ -144,7 +144,8 @@ class PluginTest(unittest.TestCase):
         c.post(f"/interviews/jobs/{jid}/questions", data=form2)
         builder = self.page(f"/interviews/jobs/{jid}")
         self.assertIn("Close interview", builder)
-        self.assertIn(f"{AGENT}/j/", builder)
+        self.assertNotIn(f"{AGENT}/j/", builder)   # no public sign-up link
+        self.assertIn("Sending interviews", builder)
         self.assertIn(f"/interviews/jobs/{jid}/invite/{mid}", builder)
         r = c.post(f"/interviews/jobs/{jid}/invite/{mid}", follow_redirects=True).get_data(as_text=True)
         link = re.search(re.escape(AGENT) + r"/i/[\w-]+", r).group(0)
@@ -155,11 +156,116 @@ class PluginTest(unittest.TestCase):
             self.assertEqual(db.session.get(MatchResult, mid).stage, "Interview")
         self.assertIn("Copy link", self.page(f"/interviews/jobs/{jid}"))
 
+        # Send interview lands on the invitation email: filled in for this candidate, with their own link.
+        self.assertIn("Interview invitation", r)
+        self.assertIn("Hi Priya,", r)
+        self.assertIn("Screening interview: Principal Managing Partner", r)
+        self.assertIn("set up yet (it needs a company email account", r)   # no mail settings -> copy / email app
+        email_url = f"/interviews/jobs/{jid}/email/{mid}"
+        form = {"subject": "Screening interview", "body": f"Hi Priya,\n\n{link}"}
+        self.assertEqual(c.post(email_url, data={**form, "method": "copied"}).status_code, 204)
+        r = c.post(email_url, data={**form, "method": "sent"}, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Use Open in email app or Copy message", r)      # can't "send" without settings; not logged
+        from unittest import mock
+        self.app.config.update(INTERVIEW_MAIL_SERVER="smtp.test", INTERVIEW_MAIL_FROM="ta@test.com")
+        try:
+            with mock.patch("smtplib.SMTP") as smtp:
+                c.post(email_url, data={**form, "method": "sent"})
+                sent = smtp.return_value.__enter__.return_value.send_message.call_args[0][0]
+        finally:
+            self.app.config.update(INTERVIEW_MAIL_SERVER="", INTERVIEW_MAIL_FROM="")
+        self.assertEqual(sent["To"], "priya@x.com")
+        self.assertIn(link, sent.get_content())
+        page = self.page(email_url)
+        self.assertEqual(page.count("Sent from the app"), 1)
+        self.assertEqual(page.count("<b>Copied</b>"), 1)
+        self.assertIn("Invitation: sent from the app", self.page(f"/interviews/jobs/{jid}"))
+        # Sending again keeps the same link: nothing new is created.
+        r = c.post(f"/interviews/jobs/{jid}/invite/{mid}", follow_redirects=True).get_data(as_text=True)
+        self.assertIn("already has an interview", r)
+        self.assertIn(link, r)
+
+        # Applications page: in the sidebar, lists the candidate with their interview and invitation.
+        apps = self.page("/interviews/applications")
+        self.assertIn('href="/interviews/applications"', apps)
+        self.assertIn("Priya S", apps)
+        self.assertIn("No Mail", apps)
+        self.assertIn("Last email: sent from the app", apps)
+        self.assertIn("Email again", apps)
+        self.assertNotIn("Priya S", self.page("/interviews/applications?stage=Identified"))
+        self.assertIn("No Mail", self.page("/interviews/applications?q=mail"))
+
+        # Rounds: the AI screening is round 1; schedule round 2, email it, record results, remove one.
+        self.assertIn("R1</span> AI screening", apps)
+        rounds = self.page(f"/interviews/rounds/{mid}")
+        self.assertIn("Round 1 · AI screening", rounds)
+        self.assertIn("Add round 2", rounds)
+        r = c.post(f"/interviews/rounds/{mid}/add", data={"kind": "live", "scheduled_at": "2026-12-12T14:00",
+                                                          "duration": "60", "interviewer": "Deepesh",
+                                                          "meeting_link": "https://teams.example.com/abc",
+                                                          "action": "email"}, follow_redirects=True)
+        page = r.get_data(as_text=True)
+        self.assertIn("Round 2 invitation", page)
+        self.assertIn("Saturday 12 December at 14:00", page)
+        self.assertIn("https://teams.example.com/abc", page)
+        self.assertNotIn(f"{AGENT}/i/", page.split("<textarea")[1].split("</textarea>")[0])  # no AI link in it
+        self.assertIn("Round 2 · Live interview", self.page(f"/interviews/rounds/{mid}"))
+        self.assertIn("Pick a date and time", c.post(f"/interviews/rounds/{mid}/add", data={"kind": "live"},
+                                                     follow_redirects=True).get_data(as_text=True))
+        self.assertIn("should start with https://", c.post(f"/interviews/rounds/{mid}/add", data={
+            "kind": "live", "scheduled_at": "2026-12-12T14:00", "meeting_link": "javascript:alert(1)"},
+            follow_redirects=True).get_data(as_text=True))
+        c.post(f"/interviews/rounds/{mid}/add", data={"kind": "final", "scheduled_at": "2026-12-15T10:00"})
+        from interview_plugin.models import InterviewRound
+        with self.app.app_context():
+            r2, r3 = (InterviewRound.query.filter_by(match_id=mid, number=n).one().id for n in (2, 3))
+            ai_round = InterviewRound.query.filter_by(match_id=mid, number=1).one().id
+        c.post(f"/interviews/rounds/round/{r2}", data={"status": "passed", "notes": "Strong on forecasting"})
+        c.post(f"/interviews/rounds/round/{r3}", data={"action": "delete"})
+        c.post(f"/interviews/rounds/round/{ai_round}", data={"action": "delete"})   # the AI round can't be removed
+        rounds = self.page(f"/interviews/rounds/{mid}")
+        self.assertIn("Strong on forecasting", rounds)
+        self.assertIn("Round 1 · AI screening", rounds)
+        self.assertNotIn("Round 3 · Final", rounds)
+        self.assertIn("R2</span> Live interview · passed", self.page("/interviews/applications"))
+
         # Interviews list + report page for an attempt with no report yet.
         self.assertIn("Principal Managing Partner", self.page("/interviews/"))
         iv_id = requests.get(f"{AGENT}/api/jobs/staffaug-{jid}/results",
                              headers={"X-Api-Key": "plugin-test-key"}).json()[0]["interview_id"]
         self.assertIn("No report yet", self.page(f"/interviews/report/{iv_id}?job={jid}"))
+
+        # The candidate answers with video, finishes, and gets scored (mock AI).
+        token = link.rsplit("/", 1)[1]
+        api = f"{AGENT}/api/interview/{token}"
+        self.assertTrue(requests.post(api + "/start", json={"consent": True}).ok)
+        video = b"\x1aE\xdf\xa3" + b"v" * 5000   # stand-in webm bytes
+        while not (nxt := requests.get(api + "/next").json())["done"]:
+            r = requests.post(api + "/answer", data={"question_id": nxt["question"]["id"], "duration_seconds": "12"},
+                              files={"audio": ("a.webm", b"a" * 3000, "audio/webm"),
+                                     "video": ("v.webm", video, "video/webm")})
+            self.assertTrue(r.ok, r.text)
+        self.assertTrue(requests.post(api + "/finish").ok)
+        for _ in range(80):
+            if requests.get(f"{AGENT}/api/admin/interviews/{iv_id}").json()["status"] == "evaluated":
+                break
+            time.sleep(0.25)
+
+        # The full report, recordings included, is on this app's page; videos come through this app.
+        rep = self.page(f"/interviews/report/{iv_id}?job={jid}")
+        self.assertIn("Overall score", rep)
+        self.assertIn("Integrity review", rep)
+        self.assertNotIn(f"{AGENT}/admin/report", rep)
+        src = re.search(r'<video id="vid-1"[^>]*src="([^"]+)"', rep).group(1)
+        self.assertTrue(src.startswith("/interviews/media/"))
+        whole = c.get(src)
+        self.assertEqual(whole.status_code, 200)
+        self.assertEqual(whole.data, video)
+        part = c.get(src, headers={"Range": "bytes=0-99"})   # what the player asks for when jumping to a moment
+        self.assertEqual(part.status_code, 206)
+        self.assertEqual(len(part.data), 100)
+        self.assertEqual(c.get("/interviews/media/999999/video").status_code, 404)
+        self.assertEqual(c.get(src.replace("/video", "/bogus")).status_code, 404)
 
         # Close, then reopen.
         c.post(f"/interviews/jobs/{jid}/status", data={"to": "closed"})

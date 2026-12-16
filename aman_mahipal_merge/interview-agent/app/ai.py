@@ -176,9 +176,31 @@ def transcribe(audio_path: str, role_title: str, vocabulary_hint: str = "") -> s
 
     # The prompt helps the speech-to-text model spell domain terms correctly (e.g. Workday module names).
     prompt = f"Job interview for a {role_title} role. {vocabulary_hint}"[:800]
+    if config.TRANSCRIBER == "local":
+        return _transcribe_local(audio_path, prompt)
     with open(audio_path, "rb") as f:
         result = _openai().audio.transcriptions.create(model=config.TRANSCRIBE_MODEL, file=f, prompt=prompt)
     return (result.text or "").strip()
+
+
+_whisper = None
+
+
+def _transcribe_local(audio_path: str, prompt: str) -> str:
+    """Free, on-this-server speech-to-text (open-source Whisper via faster-whisper). Audio never leaves the server.
+
+    Turn on with TRANSCRIBER=local in .env; set TRANSCRIBER=openai (the default) to go back."""
+    global _whisper
+    if _whisper is None:
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError:
+            raise RuntimeError("TRANSCRIBER=local needs faster-whisper: pip install faster-whisper")
+        # Downloads the model the first time (small ≈ 0.5 GB, medium ≈ 1.5 GB), then reuses it.
+        _whisper = WhisperModel(config.LOCAL_WHISPER_MODEL, device="cpu", compute_type="int8")
+    segments, _ = _whisper.transcribe(audio_path, language="en", initial_prompt=prompt, beam_size=5, condition_on_previous_text=False,
+                                      vad_filter=True)
+    return " ".join(s.text.strip() for s in segments).strip()
 
 
 # ---------------------------------------------------------------------------

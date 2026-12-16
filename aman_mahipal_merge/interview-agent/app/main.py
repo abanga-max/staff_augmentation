@@ -146,7 +146,7 @@ def _get_or_404(interview_id: int) -> dict:
 def admin_config():
     return {"ai_mock": config.AI_MOCK, "camera_required": config.REQUIRE_CAMERA,
             "proctoring": config.PROCTORING and config.REQUIRE_CAMERA,
-            "llm_model": config.LLM_MODEL, "transcribe_model": config.TRANSCRIBE_MODEL,
+            "llm_model": config.LLM_MODEL, "transcribe_model": f"local Whisper ({config.LOCAL_WHISPER_MODEL})" if config.TRANSCRIBER == "local" else config.TRANSCRIBE_MODEL,
             "details_fields": candidate_details.FIELDS, "stages": STAGES,
             "seniority_levels": [{"key": k, "label": v[0]} for k, v in ai.SENIORITY.items()],
             "default_seniority": ai.DEFAULT_SENIORITY,
@@ -534,7 +534,7 @@ def job_info(token: str):
     return {"role_title": job["role_title"], "location": job["location"], "employment_type": job["employment_type"],
             "briefing": job["briefing"] or "", "open": job["status"] == "live", "closed": job["status"] == "closed",
             "total_questions": len(questions), "estimated_minutes": estimated_minutes(questions, False) if questions else 0,
-            "camera_required": config.REQUIRE_CAMERA}
+            "camera_required": config.REQUIRE_CAMERA, "invite_only": not config.OPEN_JOB_LINKS}
 
 
 class JobStart(BaseModel):
@@ -563,6 +563,8 @@ def start_attempt(job: dict, name: str, email: str) -> tuple[dict, bool]:
 
 @app.post("/api/job/{token}/start")
 def job_start(token: str, body: JobStart):
+    if not config.OPEN_JOB_LINKS:
+        raise HTTPException(403, "This interview is by invitation only. Please use the personal link your recruiter sent you.")
     interview, resumed = start_attempt(_live_job(token), body.candidate_name, body.candidate_email)
     return {"link": f"/i/{interview['token']}", "resumed": resumed}
 

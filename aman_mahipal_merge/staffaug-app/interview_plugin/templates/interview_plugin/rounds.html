@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Interview rounds · {{ c.full_name }}{% endblock %}
+{% block content %}
+{% set badge = {'scheduled': 'text-bg-primary', 'pending': 'text-bg-warning', 'passed': 'text-bg-success',
+                'failed': 'text-bg-secondary', 'no_show': 'text-bg-danger', 'cancelled': 'text-bg-light border'} %}
+<div class="small text-muted mb-1"><a href="{{ back or url_for('interviews.applications') }}"><i class="bi bi-chevron-left small"></i> Applications</a></div>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <h3 class="page-title mb-0">{{ c.full_name }}</h3>
+    <div class="text-muted">{{ c.email or 'no email' }}{% if c.current_title %} · {{ c.current_title }}{% endif %}</div>
+    <div class="text-muted"><a href="{{ url_for('jobs.detail', job_id=job.id) }}">{{ job.title }}</a> · Match {{ '%.0f' % m.score }} · Stage: {{ m.stage }}</div>
+  </div>
+  <a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="btn btn-sm btn-outline-secondary">Candidate profile</a>
+</div>
+{% if error %}<div class="alert alert-warning small">Interview agent: {{ error }}</div>{% endif %}
+
+<div class="card p-3 mb-3">
+  <h6 class="fw-bold mb-2">Interview rounds</h6>
+  {% for r in rounds %}
+  <div class="border-top py-3">
+    <div class="d-flex align-items-start gap-3 flex-wrap">
+      <i class="bi {{ 'bi-robot' if r.kind == 'ai' else 'bi-people' }} fs-4 text-muted"></i>
+      <div class="flex-grow-1" style="min-width:220px">
+        <div class="fw-semibold">Round {{ r.number }} · {{ r.kind_label }}</div>
+        <div class="small text-muted">
+          {% if r.kind == 'ai' %}
+            {% if attempt and attempt.interview_id == r.interview_id %}{{ attempt.stage_label }}{% if attempt.overall_score is not none %} · <b>{{ '%.1f' % attempt.overall_score }}/10</b>{% endif %}{% else %}AI screening interview{% endif %}
+          {% else %}
+            {{ r.scheduled_at.strftime('%a %d %b %Y, %H:%M') if r.scheduled_at }} · {{ r.duration_minutes }} min{% if r.interviewer %} · with {{ r.interviewer }}{% endif %}
+            {% if r.meeting_link %}· <a href="{{ r.meeting_link }}" target="_blank" rel="noopener">meeting link</a>{% endif %}
+          {% endif %}
+        </div>
+        {% if r.notes %}<div class="small mt-1" style="white-space:pre-line">{{ r.notes }}</div>{% endif %}
+      </div>
+      <span class="badge {{ badge.get(r.status, 'text-bg-light') }}">{{ r.status_label }}</span>
+      <div class="d-flex gap-1">
+        {% if r.kind == 'ai' and attempt and attempt.interview_id == r.interview_id and attempt.overall_score is not none %}
+          <a href="{{ url_for('interviews.report', interview_id=r.interview_id, job=job.id) }}" class="btn btn-sm btn-primary">View report</a>
+        {% elif r.kind != 'ai' and r.status == 'scheduled' %}
+          <a href="{{ url_for('interviews.email', job_id=job.id, match_id=m.id, round=r.id, next=url_for('interviews.rounds', match_id=m.id)) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-envelope"></i> Email</a>
+        {% endif %}
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#res-{{ r.id }}">Record result</button>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('interviews.update_round', round_id=r.id) }}" class="collapse mt-2 bg-light rounded p-2" id="res-{{ r.id }}">{{ csrf() }}
+      <div class="d-flex flex-wrap gap-2 align-items-start">
+        <select name="status" class="form-select form-select-sm" style="width:auto">
+          {% for k, label in results.items() if k != 'pending' or r.kind == 'ai' %}<option value="{{ k }}" {{ 'selected' if r.status == k }}>{{ label }}</option>{% endfor %}
+        </select>
+        <textarea name="notes" rows="2" class="form-control form-control-sm" style="flex:1;min-width:220px" placeholder="Notes for the team (what went well, concerns)">{{ r.notes or '' }}</textarea>
+        <button class="btn btn-sm btn-primary">Save</button>
+        {% if r.kind != 'ai' %}<button name="action" value="delete" class="btn btn-sm btn-link text-danger" onclick="return confirm('Remove round {{ r.number }}?')">Remove</button>{% endif %}
+      </div>
+    </form>
+  </div>
+  {% else %}
+  <div class="border-top pt-3 small text-muted">No rounds yet. The AI screening shows up here as round 1 once you press <b>Send interview</b>{% if not c.email %} (add an email address to the profile first){% endif %}, or schedule a round below.</div>
+  {% endfor %}
+</div>
+
+<form method="post" action="{{ url_for('interviews.add_round', match_id=m.id) }}" class="card p-3">{{ csrf() }}
+  <h6 class="fw-bold mb-2"><i class="bi bi-plus-lg"></i> Add round {{ next_number }}</h6>
+  <div class="row g-2">
+    <div class="col-md-3"><label class="form-label small mb-1">Type</label>
+      <select name="kind" class="form-select form-select-sm">{% for k, label in kinds.items() if k != 'ai' %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label small mb-1">Date and time</label>
+      <input type="datetime-local" name="scheduled_at" class="form-control form-control-sm" required></div>
+    <div class="col-md-2"><label class="form-label small mb-1">Length (min)</label>
+      <input type="number" name="duration" value="45" min="5" max="480" class="form-control form-control-sm"></div>
+    <div class="col-md-4"><label class="form-label small mb-1">Interviewer</label>
+      <input name="interviewer" maxlength="150" class="form-control form-control-sm" placeholder="Who's running it"></div>
+    <div class="col-md-6"><label class="form-label small mb-1">Meeting link <span class="text-muted">(optional)</span></label>
+      <input name="meeting_link" maxlength="500" class="form-control form-control-sm" placeholder="https://teams.microsoft.com/…"></div>
+    <div class="col-md-6"><label class="form-label small mb-1">Notes <span class="text-muted">(optional)</span></label>
+      <input name="notes" class="form-control form-control-sm" placeholder="What this round covers"></div>
+  </div>
+  <div class="d-flex gap-2 mt-3">
+    <button class="btn btn-primary btn-sm">Schedule round</button>
+    {% if c.email %}<button name="action" value="email" class="btn btn-outline-primary btn-sm"><i class="bi bi-envelope"></i> Schedule and email candidate</button>{% endif %}
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Applications{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+  <div>
+    <h3 class="page-title mb-0">Applications</h3>
+    <div class="text-muted">Every candidate in a job's pipeline, from the careers page or a candidate search, with their interview.</div>
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="{{ url_for('interviews.applications', job=job_filter, q=q) }}" class="btn btn-sm {{ 'btn-primary' if not stage else 'btn-outline-secondary' }}">All
+    <span class="badge text-bg-light">{{ stage_counts.values()|sum }}</span></a>
+  {% for s in stages %}
+  <a href="{{ url_for('interviews.applications', stage=s, job=job_filter, q=q) }}" class="btn btn-sm {{ 'btn-primary' if stage == s else 'btn-outline-secondary' }}">{{ s }}
+    <span class="badge text-bg-light">{{ stage_counts.get(s, 0) }}</span></a>
+  {% endfor %}
+</div>
+
+<form class="card p-2 mb-3" method="get">
+  <input type="hidden" name="stage" value="{{ stage }}">
+  <div class="d-flex flex-wrap gap-2">
+    <input class="form-control form-control-sm" style="max-width:280px" name="q" value="{{ q }}" placeholder="Search name, email or title">
+    <select class="form-select form-select-sm" style="max-width:320px" name="job">
+      <option value="">All jobs</option>
+      {% for j in jobs %}<option value="{{ j.id }}" {{ 'selected' if job_filter == j.id }}>{{ j.title }}{% if j.company_name %} · {{ j.company_name }}{% endif %}</option>{% endfor %}
+    </select>
+    <button class="btn btn-sm btn-outline-primary">Filter</button>
+    {% if q or job_filter %}<a class="btn btn-sm btn-link" href="{{ url_for('interviews.applications', stage=stage) }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+{% if error %}<div class="alert alert-warning small">Interview agent: {{ error }} Interview details aren't shown.</div>{% endif %}
+
+<div class="card">
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead class="table-light"><tr><th>Candidate</th><th>Job</th><th>Stage</th><th>Match</th><th>Interview</th><th>Rounds</th><th></th></tr></thead>
+    <tbody>
+    {% for m in rows %}{% set c = m.candidate %}{% set a = attempts.get((m.job_id, (c.email or '')|lower)) %}
+      {% set aj = agent_jobs.get(jd_id(m.job)) %}{% set e = emails.get(m.id) %}
+      <tr>
+        <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a>
+          <div class="small text-muted">{{ c.email or 'no email' }}{% if c.current_title %} · {{ c.current_title }}{% endif %}</div>
+          <div class="small text-muted">{{ 'Applied on careers page' if c.source == 'careers' else 'Source: ' ~ c.source }} · {{ m.created_at.strftime('%d %b %Y') if m.created_at }}</div></td>
+        <td><a href="{{ url_for('jobs.detail', job_id=m.job_id) }}">{{ m.job.title }}</a>
+          {% if m.job.company_name %}<div class="small text-muted">{{ m.job.company_name }}</div>{% endif %}</td>
+        <td><span class="badge text-bg-light border">{{ m.stage }}</span></td>
+        <td>{{ '%.0f' % m.score }}</td>
+        <td class="small">
+          {% if a %}{{ a.stage_label }}{% if a.overall_score is not none %}<div><b>{{ '%.1f' % a.overall_score }}/10</b> · {{ (a.recommendation or '')|replace('_', ' ') }}</div>{% endif %}
+          {% elif aj and aj.status == 'live' %}<span class="text-muted">Not sent</span>
+          {% elif aj %}<span class="text-muted">Interview {{ iv_status_label.get(aj.status, aj.status)|lower }}</span>
+          {% else %}<span class="text-muted">No interview set up</span>{% endif %}
+        </td>
+        <td class="small">{% set rs = rounds.get(m.id, []) %}
+          {% for r in rs %}<div><span class="text-muted">R{{ r.number }}</span> {{ r.kind_label }} · {{ r.status_label|lower }}{% if r.kind != 'ai' and r.status == 'scheduled' and r.scheduled_at %} {{ r.scheduled_at.strftime('%d %b %H:%M') }}{% endif %}</div>{% else %}<span class="text-muted">–</span>{% endfor %}
+          {% if e %}<div class="text-muted">Last email: {{ e.method_label|lower }} {{ e.created_at.strftime('%d %b') }}</div>{% endif %}
+        </td>
+        <td class="text-end text-nowrap">
+          <a href="{{ url_for('interviews.rounds', match_id=m.id, next=request.full_path) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-list-ol"></i> Rounds</a>
+          {% if a and a.overall_score is not none %}
+            <a href="{{ url_for('interviews.report', interview_id=a.interview_id, job=m.job_id) }}" class="btn btn-sm btn-primary">View report</a>
+          {% elif a %}
+            <a href="{{ url_for('interviews.email', job_id=m.job_id, match_id=m.id, next=request.full_path) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-envelope"></i> {{ 'Email again' if e else 'Email' }}</a>
+          {% elif aj and aj.status == 'live' and c.email %}
+            <form method="post" action="{{ url_for('interviews.invite', job_id=m.job_id, match_id=m.id) }}" class="d-inline">{{ csrf() }}
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <button class="btn btn-sm btn-outline-primary"><i class="bi bi-send"></i> Send interview</button></form>
+          {% else %}
+            <a href="{{ url_for('interviews.builder', job_id=m.job_id) }}" class="btn btn-sm btn-outline-secondary">Set up interview</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="text-center text-muted py-4">No applications{% if stage or q or job_filter %} match these filters{% endif %}. Candidates appear here when they apply on the careers page or are added to a job by a candidate search.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

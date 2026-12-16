@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Interview email · {{ c.full_name }}{% endblock %}
+{% block content %}
+<div class="small text-muted mb-1"><a href="{{ back }}"><i class="bi bi-chevron-left small"></i> Back</a></div>
+<h3 class="page-title mb-0">{{ 'Round %d invitation'|format(rnd.number) if rnd else 'Interview invitation' }}</h3>
+<div class="text-muted mb-3">{{ c.full_name }} · {{ job.title }} · {{ rnd.kind_label if rnd else attempt.stage_label }}</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <form method="post" class="card p-3" id="mailForm">{{ csrf() }}
+      <input type="hidden" name="method" value="sent">
+      <div class="row g-2 mb-2">
+        <div class="col-md-6"><label class="form-label small mb-1">To</label>
+          <input class="form-control" value="{{ c.full_name }} <{{ c.email }}>" readonly></div>
+        <div class="col-md-6"><label class="form-label small mb-1">Subject</label>
+          <input class="form-control" name="subject" id="subject" value="{{ subject }}" maxlength="300" required></div>
+      </div>
+      <label class="form-label small mb-1">Message <span class="text-muted">(edit it if you like)</span></label>
+      <textarea class="form-control" name="body" id="body" rows="20" required style="font-size:14px">{{ body }}</textarea>
+      {% if not rnd %}<div class="small text-muted mt-1">The link is {{ c.full_name.split()[0] if c.full_name else 'the candidate' }}'s own: their name and email are already filled in, so they go straight to the interview.</div>{% endif %}
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        {% if can_send %}
+          <button class="btn btn-primary"><i class="bi bi-send"></i> Send email</button>
+        {% else %}
+          <button class="btn btn-primary" type="button" disabled title="Mail settings aren't filled in yet"><i class="bi bi-send"></i> Send email</button>
+        {% endif %}
+        <button type="button" class="btn btn-outline-primary" onclick="openMailApp()"><i class="bi bi-envelope"></i> Open in email app</button>
+        <button type="button" class="btn btn-outline-secondary" onclick="copyMessage(this)"><i class="bi bi-clipboard"></i> Copy message</button>
+        <a href="{{ back }}" class="btn btn-link ms-auto">Done</a>
+      </div>
+      {% if not can_send %}
+      <div class="alert alert-light border small mt-3 mb-0">Sending straight from this app isn't set up yet (it needs a company email account in the
+        <code>INTERVIEW_MAIL_*</code> settings). For now, use <b>Open in email app</b> to send it from your own email,
+        or <b>Copy message</b> and paste it. Either way it's recorded below.</div>
+      {% endif %}
+    </form>
+  </div>
+  <div class="col-lg-4">
+    {% if rnd %}
+    <div class="card p-3 mb-3">
+      <h6 class="fw-bold">Round {{ rnd.number }} · {{ rnd.kind_label }}</h6>
+      <div class="small">{{ rnd.scheduled_at.strftime('%a %d %b %Y, %H:%M') if rnd.scheduled_at }} · {{ rnd.duration_minutes }} min</div>
+      {% if rnd.interviewer %}<div class="small">With {{ rnd.interviewer }}</div>{% endif %}
+      {% if rnd.meeting_link %}<div class="small text-truncate"><a href="{{ rnd.meeting_link }}" target="_blank" rel="noopener">{{ rnd.meeting_link }}</a></div>{% endif %}
+    </div>
+    {% else %}
+    <div class="card p-3 mb-3">
+      <h6 class="fw-bold">Interview</h6>
+      <div class="small">{{ (iv.questions or [])|length }} questions · about {{ iv.estimated_minutes or '?' }} min</div>
+      {% if iv.expires_at %}<div class="small">Link works until {{ iv.expires_at.replace('T', ' ')[:16] }}</div>{% endif %}
+      <div class="input-group input-group-sm mt-2"><input class="form-control" value="{{ attempt.interview_link }}" readonly id="ivLink">
+        <button type="button" class="btn btn-outline-secondary" onclick="navigator.clipboard.writeText(document.getElementById('ivLink').value);this.textContent='Copied'">Copy</button></div>
+    </div>
+    {% endif %}
+    <div class="card p-3">
+      <h6 class="fw-bold">Emails to {{ c.full_name }} for this job</h6>
+      {% for e in history %}
+        <details class="border-top pt-2 mt-2"><summary class="small"><b>{{ e.method_label }}</b> · {{ e.created_at.strftime('%d %b %Y, %H:%M') }}{% if e.sent_by_name %} · {{ e.sent_by_name }}{% endif %}</summary>
+          <div class="small text-muted mt-1">To {{ e.to_email }} · {{ e.subject }}</div>
+          <div class="small mt-1" style="white-space:pre-line">{{ e.body }}</div></details>
+      {% else %}
+        <div class="small text-muted">Nothing sent yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MAIL_TO = {{ c.email|tojson }};
+function record(method) {
+  const f = document.getElementById("mailForm"), data = new FormData(f);
+  data.set("method", method);
+  return fetch(location.href, {method: "POST", body: data, headers: {"X-CSRFToken": data.get("csrf_token") || ""}})
+    .then(r => { if (r.ok) setTimeout(() => location.reload(), 600); });
+}
+function openMailApp() {
+  const s = document.getElementById("subject").value, b = document.getElementById("body").value;
+  window.location.href = "mailto:" + encodeURIComponent(MAIL_TO) + "?subject=" + encodeURIComponent(s) + "&body=" + encodeURIComponent(b);
+  record("email_app");
+}
+function copyMessage(btn) {
+  const s = document.getElementById("subject").value, b = document.getElementById("body").value;
+  navigator.clipboard.writeText("Subject: " + s + "\n\n" + b).then(() => { btn.textContent = "Copied"; record("copied"); });
+}
+</script>
+{% endblock %}
