@@ -7,6 +7,7 @@
 
 # Candidate data, recordings and databases
 data/
+instance/
 *.db
 *.sqlite
 *.sqlite3

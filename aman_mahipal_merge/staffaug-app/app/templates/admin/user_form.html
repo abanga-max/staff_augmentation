@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}{{ 'Edit account' if user else 'Create account' }}{% endblock %}
+{% block content %}
+<h3 class="page-title mb-3">{{ 'Edit ' ~ user.username if user else 'Create account' }}</h3>
+<div class="card p-4" style="max-width:640px">
+  <form method="post" autocomplete="off">{{ csrf() }}
+    <div class="row g-3">
+      <div class="col-md-6"><label class="form-label">Full name *</label>
+        <input name="full_name" class="form-control" required value="{{ form.full_name or (user.full_name if user else '') }}"></div>
+      <div class="col-md-6"><label class="form-label">Username *</label>
+        <input name="username" class="form-control" {{ 'disabled' if user else 'required' }} value="{{ user.username if user else (form.username or '') }}"></div>
+      <div class="col-md-6"><label class="form-label">Email *</label>
+        <input name="email" type="email" class="form-control" required value="{{ form.email or (user.email if user else '') }}"></div>
+      <div class="col-md-6"><label class="form-label">Role *</label>
+        {% set cur = form.role or (user.role if user else 'ta') %}
+        <select name="role" class="form-select">
+          <option value="ta" {{ 'selected' if cur=='ta' }}>Talent Acquisition (TA)</option>
+          <option value="admin" {{ 'selected' if cur=='admin' }}>Administrator (full access)</option>
+        </select></div>
+      <div class="col-md-6"><label class="form-label">{{ 'Reset password' if user else 'Password *' }}</label>
+        <input name="password" type="password" class="form-control" {{ '' if user else 'required' }} minlength="8" autocomplete="new-password">
+        <div class="form-text">{{ 'Leave blank to keep current password. ' if user }}Min 8 chars, letters + numbers. Share it with the user securely.</div></div>
+      {% if user %}
+      <div class="col-md-6 d-flex align-items-center"><div class="form-check mt-3">
+        <input class="form-check-input" type="checkbox" name="active" id="active" {{ 'checked' if user.active }}>
+        <label class="form-check-label" for="active">Account active</label></div></div>
+      {% endif %}
+    </div>
+    <div class="alert alert-light border mt-3 small mb-3">
+      <b>TA</b>: create JDs, run searches, add/import/edit candidates, manage pipeline stages.<br>
+      <b>Admin</b>: everything TA can do + manage users, candidate source API keys, delete records, audit log, and future modules.
+    </div>
+    <button class="btn btn-primary">{{ 'Save changes' if user else 'Create account' }}</button>
+    <a href="{{ url_for('admin.users') }}" class="btn btn-link">Cancel</a>
+  </form>
+</div>
+{% endblock %}
