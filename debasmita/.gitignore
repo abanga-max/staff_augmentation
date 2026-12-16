@@ -1,0 +1,11 @@
+.env
+.env.*
+database.db
+*.db
+*.bak
+private_uploads/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.vscode/

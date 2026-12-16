@@ -1,0 +1,35 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>CIFL Career Portal</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<nav>
+    <h2>CIFL Careers</h2>
+    <div>
+        <a href="{{ url_for('login') }}">Login</a>
+        <a href="{{ url_for('register') }}" class="btn">
+            Register
+        </a>
+    </div>
+</nav>
+
+<section class="hero">
+    <h1>Build Your Career With Us</h1>
+
+    <p>
+        Discover opportunities, showcase your skills,
+        and take the next step in your professional journey.
+    </p>
+
+    <a href="{{ url_for('register') }}" class="btn">
+        Get Started
+    </a>
+</section>
+
+</body>
+</html>
