@@ -152,6 +152,12 @@ class BenchAndApplicationsTest(unittest.TestCase):
         self.assertIn(b"Applications", self.client.get("/").data)
         self.assertNotIn(b"Ana Applicant", self.client.get("/applications/?kind=internal").data)
 
+    def test_sidebar_has_one_applications_item_when_interviews_are_on(self):
+        self.app.config["INTERVIEW_AGENT_URL"] = "http://agent.test"
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertEqual(html.count("</i> Applications"), 1)
+        self.assertIn('href="/interviews/applications"><i class="bi bi-diagram-3"></i> Interview pipeline', html)
+
     def test_existing_applied_matches_are_backfilled(self):
         self._match(self.outsider_id, stage="Applied")
         with self.app.app_context():

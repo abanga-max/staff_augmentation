@@ -44,6 +44,10 @@ are only offered for external candidates. Use **Put on bench** on the profile wh
 for, newest first, filterable by job, stage and internal/external. The sidebar badge counts applications still
 at the *Applied* stage.
 
+When the AI interviews are on, the sidebar also has **Interview pipeline** (`/interviews/applications`): every
+candidate in any job's pipeline, from the careers page or a candidate search, with their interview, score,
+invitation and rounds.
+
 ### CIFL resumes on candidate profiles
 
 From a candidate's profile (or the JD **Quick actions → Resume Converter**), a PDF or DOCX resume can be
