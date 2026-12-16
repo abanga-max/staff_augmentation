@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screening Interview</title>
-<link rel="stylesheet" href="/static/style.css?v=15">
+<link rel="stylesheet" href="/static/style.css?v=16">
 </head>
 <body>
 <header class="cand-top">
@@ -69,15 +69,14 @@
   <section class="card" id="vQuestion" hidden>
     <div class="progress"><div id="progressBar"></div></div>
     <div class="q-layout">
-      <div>
+      <div class="q-side">
         <div class="q-count" id="qCounter"></div>
         <div class="question-text" id="qText"></div>
         <div class="phase" id="phase"></div>
         <div class="timer" id="timer"></div>
         <div class="meter" id="meterBox"><div id="meter2"></div></div>
         <div class="review" id="reviewBox" hidden>
-          <p class="muted" style="margin:0 0 8px">Watch or listen back if you like. When you're happy, move on.</p>
-          <video id="playback" controls playsinline></video>
+          <p class="muted" style="margin:0">Your answer is playing back in the frame. Watch it if you like, and when you're happy, move on.</p>
           <p class="muted" id="retakeInfo" style="margin:8px 0 0"></p>
         </div>
         <div class="actions">
@@ -91,10 +90,13 @@
         <div class="cam-warn" id="camWarn" hidden></div>
         <div class="cam-warn" id="fsWarn" hidden>You left full screen. <button class="sm" id="fsBtn">Return to full screen</button></div>
       </div>
-      <div class="self-view" id="selfView" hidden>
-        <video class="cam" id="camLive" autoplay muted playsinline></video>
-        <span class="rec"><span class="rec-dot"></span>REC</span>
-        <div class="muted">Your camera. Keep your face in view.</div>
+      <div class="q-stage">
+        <div class="self-view" id="selfView" hidden>
+          <video class="cam" id="camLive" autoplay muted playsinline></video>
+          <span class="rec"><span class="rec-dot"></span>REC</span>
+        </div>
+        <video class="playback" id="playback" controls playsinline hidden></video>
+        <div class="muted" id="stageNote">Your camera. Keep your face in the frame.</div>
       </div>
     </div>
   </section>
@@ -108,13 +110,13 @@
   <div class="trust" id="trust"></div>
 </main>
 
-<script src="/static/common.js?v=15"></script>
-<script src="/static/proctor.js?v=15"></script>
+<script src="/static/common.js?v=16"></script>
+<script src="/static/proctor.js?v=16"></script>
 <script>
 const token = location.pathname.split("/").pop();
 const $ = id => document.getElementById(id);
 const views = ["vLoading", "vMessage", "vWelcome", "vDetails", "vQuestion", "vDone"];
-const show = v => views.forEach(x => $(x).hidden = x !== v);
+const show = v => { views.forEach(x => $(x).hidden = x !== v); document.body.classList.toggle("wide", v === "vQuestion"); };
 
 let stream = null, audioCtx = null, analyser = null, hasVideo = false, cameraRequired = true;
 let info = null, current = null, recordStart = 0, audioRec = null, videoRec = null;
@@ -307,7 +309,7 @@ async function nextQuestion() {
   inQuestion = true;
   if (window.Proctor) Proctor.startQuestion();
   show("vQuestion");
-  $("selfView").hidden = !hasVideo;
+  liveFrame();
   $("progressBar").style.width = `${(current.position - 1) / data.total * 100}%`;
   $("qCounter").textContent = `Question ${current.position} of ${data.total}`;
   $("qText").textContent = current.text;
@@ -361,6 +363,7 @@ function startAnswer() {
   $("reviewBox").hidden = true;
   $("meterBox").hidden = false;
   $("playback").pause();
+  liveFrame();
   $("phase").innerHTML = '<span class="rec-dot"></span>Recording – answer out loud' + (retakes ? ` (attempt ${retakes + 1})` : "");
 
   // Audio-only recording for transcription (small file), plus a separate video for the recruiter.
@@ -411,6 +414,17 @@ function showReview() {
   $("nextBtn").disabled = false;
   $("nextBtn").textContent = current.position >= totalQuestions ? "Submit & finish interview" : "Submit & next question";
   $("reviewBox").hidden = false;
+  $("selfView").hidden = true;
+  $("playback").hidden = false;
+  $("stageNote").textContent = recording.video ? "Playing back your answer." : "Listen back to your answer.";
+}
+
+// The big frame shows the live camera, except during review when it shows the recording.
+function liveFrame() {
+  $("playback").pause();
+  $("playback").hidden = true;
+  $("selfView").hidden = !hasVideo;
+  $("stageNote").textContent = hasVideo ? "Your camera. Keep your face in the frame." : "";
 }
 
 $("rerecordBtn").onclick = () => {

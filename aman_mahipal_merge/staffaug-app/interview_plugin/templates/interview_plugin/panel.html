@@ -1,0 +1,26 @@
+<div class="card p-3 mb-3" id="interview">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h6 class="fw-bold mb-0"><i class="bi bi-camera-video"></i> AI screening interview</h6>
+    <a href="{{ url_for('interviews.builder', job_id=job.id) }}" class="btn btn-sm btn-primary">
+      {% if agent_job and agent_job.questions %}Open interview builder{% else %}Create interview questions{% endif %}</a>
+  </div>
+  {% if error %}
+    <div class="small text-danger mt-2">{{ error }}</div>
+  {% elif agent_job %}{% set done = attempts|selectattr('overall_score', 'ne', none)|list %}
+    <div class="small mt-2">
+      <span class="badge {{ iv_status_badge.get(agent_job.status, 'text-bg-light') }}">{{ iv_status_label.get(agent_job.status, agent_job.status) }}</span>
+      · {{ (agent_job.questions or [])|length }} questions · {{ agent_job.seniority|capitalize }} level
+      · {{ attempts|length }} invited · {{ done|length }} scored
+    </div>
+    {% if agent_job.status == 'needs_questions' %}
+    <div class="small text-muted mt-1">Generate questions from this JD, review them, then approve to send the interview to candidates.</div>
+    {% elif agent_job.status == 'in_review' %}
+    <div class="small text-muted mt-1">Questions are waiting for your review and approval.</div>
+    {% endif %}
+    {% if done %}
+    <div class="small mt-2">{% for a in done[:5] %}
+      <a href="{{ url_for('interviews.report', interview_id=a.interview_id, job=job.id) }}" class="me-3">{{ a.candidate_name }} <b>{{ '%.1f' % a.overall_score }}</b>/10</a>
+    {% endfor %}</div>
+    {% endif %}
+  {% endif %}
+</div>

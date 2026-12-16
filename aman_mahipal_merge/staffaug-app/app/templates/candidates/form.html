@@ -64,6 +64,16 @@
     <div class="col-md-3"><label class="form-label">Status</label>
       {% set st = form.status or (cand.status if cand else 'New') %}
       <select name="status" class="form-select">{% for s in statuses %}<option {{ 'selected' if st==s }}>{{ s }}</option>{% endfor %}</select></div>
+    {% set internal_on = (form.get('is_internal') if form.get('full_name') is not none else (cand.is_internal if cand else false)) or email_is_internal %}
+    {% set bench_on = form.get('on_bench') if form.get('full_name') is not none else (cand.on_bench if cand else false) %}
+    <div class="col-md-6 d-flex flex-column justify-content-end">
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="is_internal" value="1" id="f-internal" {{ 'checked' if internal_on }}{{ ' disabled' if email_is_internal }}>
+        {% if email_is_internal %}<input type="hidden" name="is_internal" value="1">{% endif %}
+        <label class="form-check-label" for="f-internal"><span class="badge kind-badge kind-internal"><i class="bi bi-building"></i> Internal</span> our own employee</label>
+        <div class="form-text mt-0">Emails on {{ internal_domains|join(', ') }} are always internal. Leave unticked for external candidates.</div></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="on_bench" value="1" id="f-bench" {{ 'checked' if bench_on }}>
+        <label class="form-check-label" for="f-bench"><span class="badge kind-badge kind-bench"><i class="bi bi-hourglass-split"></i> On bench</span> available to assign to an opening (internal only)</label></div>
+    </div>
 
     <div class="col-12"><hr class="my-1"></div>
     <div class="col-md-4"><label class="form-label">Full name *</label><input name="full_name" class="form-control {{ filled('full_name') }}" value="{{ val('full_name') }}" {{ 'required' if cand or resume_token }}></div>

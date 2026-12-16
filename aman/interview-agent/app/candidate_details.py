@@ -21,7 +21,7 @@ FIELDS = [
 ]
 
 BY_KEY = {f["key"]: f for f in FIELDS}
-DEFAULT_KEYS = [f["key"] for f in FIELDS if f["default"]]
+DEFAULT_KEYS: list[str] = []  # candidate details form is off: interviews go straight to the questions
 
 
 def enabled_fields(keys: list[str] | None) -> list[dict]:

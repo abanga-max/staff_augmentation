@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screening Interview</title>
+<link rel="stylesheet" href="/static/style.css?v=17">
+</head>
+<body>
+<header class="cand-top">
+  <div class="brand" id="brand"></div>
+  <span class="tag" id="roleTag" hidden></span>
+</header>
+<main class="stage">
+
+  <section class="card" id="vLoading"><p class="muted">Loading…</p></section>
+
+  <section class="card" id="vMessage" hidden><h2 id="msgTitle"></h2><p id="msgText"></p></section>
+
+  <!-- Welcome / consent / device check -->
+  <section class="card" id="vWelcome" hidden>
+    <h1 class="welcome-h" id="welcomeTitle"></h1>
+    <p style="font-size:16px;margin:0">This is a first-round screening interview for the <b id="welcomeRole"></b> role.
+       It has <b id="welcomeCount"></b> questions and takes about <b id="welcomeMinutes"></b> minutes.</p>
+    <div class="briefing" id="briefingBox" hidden>
+      <h3>About the role</h3>
+      <p id="briefingText" style="white-space:pre-wrap;margin:0"></p>
+    </div>
+    <h3 style="margin-top:18px">How it works</h3>
+    <ul class="steps">
+      <li id="detailsStep" hidden>First, a short form about your availability and experience (about a minute).</li>
+      <li><span>Each question appears on screen and is read aloud. You get a short time to think, then you <b>answer out loud</b>. There's no typing.</span></li>
+      <li id="cameraRule"></li>
+      <li id="retakeRule"></li>
+      <li id="proctorRule" hidden><span><b>Camera checks.</b> While you answer, your browser checks things like whether you're facing the screen, whether another person or a phone is in view, and whether another voice can be heard. The checks run on your device. Only short notes and small snapshots of flagged moments are saved for the recruiter to review. They don't change your score, and no face recognition is used. The interview runs in full screen.</span></li>
+      <li><span>If you need an accommodation (for example because of a disability), please contact your recruiter before starting.</span></li>
+      <li>Each answer has a time limit, and you can finish early. Stay on this tab: switching tabs is noted for the recruiter.</li>
+      <li>Use a quiet, well-lit place.</li>
+    </ul>
+
+    <h3 id="checkTitle"></h3>
+    <div class="check-grid">
+      <div id="camBox"><div class="cam-empty" id="camEmpty">Camera preview appears here</div><video class="cam" id="camPreview" autoplay muted playsinline hidden></video></div>
+      <div>
+        <p class="muted" style="margin-top:0" id="checkHelp"></p>
+        <button id="micBtn" class="dark"></button>
+        <div class="meter"><div id="meter"></div></div>
+        <p class="error" id="micError"></p>
+        <p class="muted" id="faceStatus" hidden></p>
+      </div>
+    </div>
+
+    <label class="check">
+      <input type="checkbox" id="consent">
+      <span id="consentText"></span>
+    </label>
+    <label class="check"><input type="checkbox" id="tts" checked> Read questions aloud</label>
+    <div class="actions"><button class="primary big" id="startBtn" disabled>Start interview</button><span class="error" id="startError"></span></div>
+  </section>
+
+  <!-- Candidate details form (never scored) -->
+  <section class="card" id="vDetails" hidden>
+    <h2>A few quick details</h2>
+    <p class="muted">These help the recruiter with next steps. They are not part of your interview score.</p>
+    <form id="detailsForm"></form>
+    <div class="actions"><button class="primary big" id="detailsBtn">Continue to the questions</button><span class="error" id="detailsError"></span></div>
+  </section>
+
+  <!-- Question -->
+  <section class="card" id="vQuestion" hidden>
+    <div class="progress"><div id="progressBar"></div></div>
+    <div class="q-layout">
+      <div class="q-side">
+        <div class="q-count" id="qCounter"></div>
+        <div class="question-text" id="qText"></div>
+        <div class="phase" id="phase"></div>
+        <div class="timer" id="timer"></div>
+        <div class="meter" id="meterBox"><div id="meter2"></div></div>
+        <div class="review" id="reviewBox" hidden>
+          <p class="muted" style="margin:0">Your answer is playing back in the frame. Watch it if you like, and when you're happy, move on.</p>
+          <p class="muted" id="retakeInfo" style="margin:8px 0 0"></p>
+        </div>
+        <div class="actions">
+          <button class="primary big" id="readyBtn" hidden>I'm ready – start answering</button>
+          <button class="dark big" id="doneBtn" hidden>Finish answer</button>
+          <button id="rerecordBtn" hidden>Re-record answer</button>
+          <button class="primary big" id="nextBtn" hidden>Submit &amp; next question</button>
+          <button id="retryBtn" hidden>Retry upload</button>
+          <span class="muted" id="qStatus"></span>
+        </div>
+        <div class="cam-warn" id="camWarn" hidden></div>
+        <div class="cam-warn" id="fsWarn" hidden>You left full screen. <button class="sm" id="fsBtn">Return to full screen</button></div>
+      </div>
+      <div class="q-stage">
+        <div class="self-view" id="selfView" hidden>
+          <video class="cam" id="camLive" autoplay muted playsinline></video>
+          <span class="rec"><span class="rec-dot"></span>REC</span>
+        </div>
+        <video class="playback" id="playback" controls playsinline hidden></video>
+        <div class="muted" id="stageNote">Your camera. Keep your face in the frame.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="vDone" hidden>
+    <div class="done-mark" id="doneMark"></div>
+    <h2>Thank you!</h2>
+    <p>Your answers have been submitted. The recruitment team will review them and get back to you. You can close this tab now.</p>
+  </section>
+
+  <div class="trust" id="trust"></div>
+</main>
+
+<script src="/static/common.js?v=17"></script>
+<script src="/static/proctor.js?v=17"></script>
+<script>
+const token = location.pathname.split("/").pop();
+const $ = id => document.getElementById(id);
+const views = ["vLoading", "vMessage", "vWelcome", "vDetails", "vQuestion", "vDone"];
+const show = v => { views.forEach(x => $(x).hidden = x !== v); document.body.classList.toggle("wide", v === "vQuestion"); };
+
+let stream = null, audioCtx = null, analyser = null, hasVideo = false, cameraRequired = true;
+let info = null, current = null, recordStart = 0, audioRec = null, videoRec = null;
+let tabSwitches = 0, cameraOff = 0, timerId = null, pendingUpload = null, inQuestion = false, recordingNow = false;
+let retakes = 0, recording = null, playbackUrl = null, totalQuestions = 0;
+
+$("brand").outerHTML = `<div class="brand">${LOGO}<div><div class="name">AI Interview Agent</div></div></div>`;
+$("doneMark").innerHTML = icon("check");
+$("trust").innerHTML = `${icon("shield")} Your answers are scored on what you say only. A recruiter makes the final decision.`;
+
+function message(title, text) { $("msgTitle").textContent = title; $("msgText").textContent = text; show("vMessage"); }
+
+async function call(path, opts = {}) {
+  const res = await fetch(`/api/interview/${token}${path}`, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.detail || `Error ${res.status}`), { status: res.status });
+  return data;
+}
+
+// ---------- start ----------
+async function init() {
+  try { info = await call(""); }
+  catch (e) {
+    if (e.status === 410) return message("This link has expired", "Please contact your recruiter and they can send you a new link.");
+    return message("Link not valid", "This interview link is not valid. Please contact your recruiter.");
+  }
+  cameraRequired = info.camera_required !== false;
+  $("roleTag").textContent = info.role_title; $("roleTag").hidden = false;
+  if (info.briefing) { $("briefingText").textContent = info.briefing; $("briefingBox").hidden = false; }
+  $("detailsStep").hidden = !info.details_fields.length;
+  if (!["ready", "in_progress"].includes(info.status)) {
+    return message("Interview already completed", "This interview has already been submitted. Thank you!");
+  }
+  $("welcomeTitle").textContent = info.status === "in_progress" ? `Welcome back, ${info.candidate_name}` : `Welcome, ${info.candidate_name}`;
+  $("welcomeRole").textContent = info.role_title;
+  $("welcomeCount").textContent = info.total_questions;
+  $("welcomeMinutes").textContent = Math.max(1, info.estimated_minutes);
+  $("retakeRule").innerHTML = info.max_retakes > 0
+    ? `<span>After each answer you can <b>watch it back</b> and <b>re-record up to ${info.max_retakes} time${info.max_retakes > 1 ? "s" : ""}</b>. Once you press Next, that answer is final and you can't go back.</span>`
+    : "<span><b>Each question can be answered only once.</b> There are no retakes, and you can't go back.</span>";
+  $("cameraRule").innerHTML = cameraRequired
+    ? "<span><b>Your camera is on while you answer.</b> The video is for the recruiter to review. It is not analysed or scored by AI.</span>"
+    : "<span>Your camera is optional. If you turn it on, the video is for the recruiter only and is not scored.</span>";
+  $("proctorRule").hidden = !(info.proctoring && cameraRequired);
+  $("checkTitle").textContent = cameraRequired ? "Camera & microphone check" : "Microphone check";
+  $("checkHelp").textContent = cameraRequired
+    ? "Click the button and allow camera and microphone access. You should see yourself, and the bar should move when you speak."
+    : "Click the button, allow microphone access, and say a few words. The bar should move.";
+  $("micBtn").innerHTML = `${icon(cameraRequired ? "cam" : "mic")} ${cameraRequired ? "Test camera & microphone" : "Test my microphone"}`;
+  $("consentText").textContent = `I agree that my spoken answers${cameraRequired ? " and camera video" : ""} will be recorded${info.proctoring && cameraRequired ? ", that the camera checks described above will run while I answer," : ""} and that my answers will be transcribed, evaluated with the help of AI, and shared with the recruitment team and the hiring client for this role. A recruiter reviews the results; the AI does not make the final decision.`;
+  if (info.status === "in_progress") {
+    $("startBtn").textContent = `Resume interview (${info.answered} of ${info.total_questions} answered)`;
+  }
+  show("vWelcome");
+}
+
+$("micBtn").onclick = async () => {
+  $("micError").textContent = "";
+  const audio = { echoCancellation: true, noiseSuppression: true };
+  const video = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 24 }, facingMode: "user" };
+  try {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio, video }); }
+    catch (e) {
+      if (cameraRequired) throw e;
+      stream = await navigator.mediaDevices.getUserMedia({ audio });
+    }
+  } catch (e) {
+    $("micError").textContent = cameraRequired
+      ? "We couldn't access your camera and microphone. Allow both in your browser (the icon in the address bar), close other apps using the camera, then try again."
+      : "We couldn't access your microphone. Allow microphone access in your browser and try again.";
+    return;
+  }
+  hasVideo = stream.getVideoTracks().length > 0;
+  if (cameraRequired && !hasVideo) {
+    $("micError").textContent = "No camera was found. A working camera is needed for this interview.";
+    return;
+  }
+  if (hasVideo) {
+    $("camPreview").srcObject = stream; $("camPreview").hidden = false; $("camEmpty").hidden = true;
+    $("camLive").srcObject = stream;
+    const vt = stream.getVideoTracks()[0];
+    vt.addEventListener("mute", () => cameraProblem("Your camera stopped sending video. Check it isn't covered or used by another app."));
+    vt.addEventListener("ended", () => cameraProblem("Your camera was disconnected or turned off. Turn it back on and reload the page."));
+    vt.addEventListener("unmute", () => { $("camWarn").hidden = true; });
+  }
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 512;
+  audioCtx.createMediaStreamSource(stream).connect(analyser);
+  drawMeter();
+  setupProctor();
+  $("micBtn").innerHTML = `${icon("check")} ${hasVideo ? "Camera & microphone connected" : "Microphone connected"}`;
+  $("micBtn").disabled = true;
+  updateStart();
+};
+
+// ---------- camera checks (run in this browser only) ----------
+const proctorOn = () => hasVideo && info.proctoring && window.Proctor;
+async function setupProctor() {
+  if (!proctorOn()) return;
+  const fs = $("faceStatus");
+  fs.hidden = false;
+  fs.textContent = "Starting camera checks…";
+  Proctor.attach(stream, analyser);
+  const status = await Proctor.load();
+  if (status !== "ready") { fs.textContent = "Camera checks couldn't start on this device. You can still continue."; return; }
+  Proctor.startCheck(n => {
+    fs.textContent = n === 1 ? "✓ Face in view. You're all set." : n === 0 ? "We can't see your face. Sit in front of the camera with your face well lit."
+      : "More than one face is in view. Please make sure you're alone.";
+  });
+}
+
+function cameraProblem(text) {
+  if (inQuestion) cameraOff++;
+  $("camWarn").textContent = text;
+  $("camWarn").hidden = false;
+}
+
+function drawMeter() {
+  const buf = new Uint8Array(analyser.fftSize);
+  const tick = () => {
+    analyser.getByteTimeDomainData(buf);
+    let peak = 0;
+    for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+    const pct = Math.min(100, peak / 64 * 100) + "%";
+    $("meter").style.width = pct;
+    $("meter2").style.width = pct;
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+$("consent").onchange = updateStart;
+function updateStart() { $("startBtn").disabled = !(stream && (hasVideo || !cameraRequired) && $("consent").checked); }
+
+function enterFullscreen() {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+}
+$("fsBtn").onclick = () => { enterFullscreen(); $("fsWarn").hidden = true; };
+
+$("startBtn").onclick = async () => {
+  $("startBtn").disabled = true;
+  if (proctorOn()) { Proctor.stopCheck(); enterFullscreen(); }
+  try {
+    await call("/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ consent: true }) });
+    if (audioCtx && audioCtx.state === "suspended") await audioCtx.resume();
+    if (info.details_pending) showDetails(); else nextQuestion();
+  } catch (e) { $("startError").textContent = e.message; $("startBtn").disabled = false; }
+};
+
+// ---------- candidate details form ----------
+function showDetails() {
+  $("detailsForm").innerHTML = info.details_fields.map(f => {
+    const req = f.required ? "required" : "";
+    const input = f.type === "select"
+      ? `<select name="${esc(f.key)}" ${req}><option value="">Choose…</option>${f.options.map(o => `<option>${esc(o)}</option>`).join("")}</select>`
+      : `<input name="${esc(f.key)}" ${req} ${f.type === "number" ? 'type="number" min="0" max="60" step="0.5"' : 'maxlength="200"'}>`;
+    return `<label>${esc(f.label)}${f.required ? " *" : ""}</label>${input}`;
+  }).join("");
+  show("vDetails");
+}
+
+$("detailsBtn").onclick = async () => {
+  const form = $("detailsForm");
+  if (!form.reportValidity()) return;
+  $("detailsBtn").disabled = true;
+  $("detailsError").textContent = "";
+  try {
+    await call("/details", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+    nextQuestion();
+  } catch (e) {
+    if (e.status === 409 && /already/.test(e.message)) return nextQuestion();
+    $("detailsError").textContent = e.message;
+  }
+  $("detailsBtn").disabled = false;
+};
+
+// ---------- questions ----------
+async function nextQuestion() {
+  let data;
+  try { data = await call("/next"); }
+  catch (e) { return message("Something went wrong", e.message); }
+  if (data.done) return finish();
+
+  current = data.question;
+  totalQuestions = data.total;
+  tabSwitches = 0; cameraOff = 0; retakes = 0; recording = null;
+  inQuestion = true;
+  if (window.Proctor) Proctor.startQuestion();
+  show("vQuestion");
+  liveFrame();
+  $("progressBar").style.width = `${(current.position - 1) / data.total * 100}%`;
+  $("qCounter").textContent = `Question ${current.position} of ${data.total}`;
+  $("qText").textContent = current.text;
+  $("qStatus").textContent = "";
+  ["readyBtn", "doneBtn", "retryBtn", "rerecordBtn", "nextBtn"].forEach(b => $(b).hidden = true);
+  $("reviewBox").hidden = true;
+  $("meterBox").hidden = false;
+
+  if ($("tts").checked && "speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(current.text));
+  }
+  if (current.think_seconds > 0) {
+    $("phase").textContent = "Thinking time";
+    $("readyBtn").hidden = false;
+    countdown(current.think_seconds, startAnswer);
+  } else {
+    startAnswer();
+  }
+}
+
+function countdown(seconds, onEnd) {
+  clearInterval(timerId);
+  let left = seconds;
+  const render = () => $("timer").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  render();
+  timerId = setInterval(() => { left--; render(); if (left <= 0) { clearInterval(timerId); onEnd(); } }, 1000);
+}
+
+$("readyBtn").onclick = () => startAnswer();
+
+function pickType(list) { return list.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || ""; }
+const AUDIO_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+const VIDEO_TYPES = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"];
+
+function makeRecorder(src, types, extra) {
+  const mimeType = pickType(types);
+  const rec = new MediaRecorder(src, { ...(mimeType ? { mimeType } : {}), ...extra });
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.done = new Promise(res => rec.onstop = () => res(new Blob(chunks, { type: (rec.mimeType || types[0]).split(";")[0] })));
+  return rec;
+}
+
+function startAnswer() {
+  if (recordingNow) return;
+  recordingNow = true;
+  clearInterval(timerId);
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  ["readyBtn", "rerecordBtn", "nextBtn"].forEach(b => $(b).hidden = true);
+  $("reviewBox").hidden = true;
+  $("meterBox").hidden = false;
+  $("playback").pause();
+  liveFrame();
+  $("phase").innerHTML = '<span class="rec-dot"></span>Recording – answer out loud' + (retakes ? ` (attempt ${retakes + 1})` : "");
+
+  // Audio-only recording for transcription (small file), plus a separate video for the recruiter.
+  audioRec = makeRecorder(new MediaStream(stream.getAudioTracks()), AUDIO_TYPES, {});
+  videoRec = hasVideo ? makeRecorder(stream, VIDEO_TYPES, { videoBitsPerSecond: 450000, audioBitsPerSecond: 64000 }) : null;
+  audioRec.start(1000);
+  if (videoRec) videoRec.start(1000);
+  if (proctorOn()) Proctor.startTake();
+  $("selfView").classList.add("recording");
+  recordStart = Date.now();
+  $("doneBtn").hidden = false;
+  $("doneBtn").disabled = true;
+  setTimeout(() => $("doneBtn").disabled = false, 5000);   // avoid accidental instant skips
+  countdown(current.answer_seconds, stopAnswer);
+}
+
+async function stopAnswer() {
+  clearInterval(timerId);
+  if (!recordingNow) return;
+  recordingNow = false;
+  $("doneBtn").hidden = true;
+  $("timer").textContent = "";
+  $("selfView").classList.remove("recording");
+  const duration = (Date.now() - recordStart) / 1000;
+  if (proctorOn()) Proctor.stopTake();
+  if (audioRec.state === "recording") audioRec.stop();
+  if (videoRec && videoRec.state === "recording") videoRec.stop();
+  const [audio, video] = await Promise.all([audioRec.done, videoRec ? videoRec.done : Promise.resolve(null)]);
+  recording = { blob: audio, video, duration };
+  showReview();
+}
+$("doneBtn").onclick = stopAnswer;
+
+// ---------- review: watch back, re-record or move on ----------
+function showReview() {
+  $("phase").textContent = "Review your answer";
+  $("meterBox").hidden = true;
+  if (playbackUrl) URL.revokeObjectURL(playbackUrl);
+  playbackUrl = URL.createObjectURL(recording.video || recording.blob);
+  $("playback").src = playbackUrl;
+  $("playback").classList.toggle("audio-only", !recording.video);
+  const left = (info.max_retakes || 0) - retakes;
+  $("retakeInfo").textContent = left > 0
+    ? `You can re-record ${left} more time${left > 1 ? "s" : ""}. Re-recording replaces this answer.`
+    : "You've used all your re-records for this question.";
+  $("rerecordBtn").hidden = left <= 0;
+  $("nextBtn").hidden = false;
+  $("nextBtn").disabled = false;
+  $("nextBtn").textContent = current.position >= totalQuestions ? "Submit & finish interview" : "Submit & next question";
+  $("reviewBox").hidden = false;
+  $("selfView").hidden = true;
+  $("playback").hidden = false;
+  $("stageNote").textContent = recording.video ? "Playing back your answer." : "Listen back to your answer.";
+}
+
+// The big frame shows the live camera, except during review when it shows the recording.
+function liveFrame() {
+  $("playback").pause();
+  $("playback").hidden = true;
+  $("selfView").hidden = !hasVideo;
+  $("stageNote").textContent = hasVideo ? "Your camera. Keep your face in the frame." : "";
+}
+
+$("rerecordBtn").onclick = () => {
+  if (!confirm("Record this answer again? Your previous recording will be replaced.")) return;
+  retakes++;
+  startAnswer();
+};
+
+$("nextBtn").onclick = () => {
+  $("nextBtn").disabled = true;
+  $("rerecordBtn").hidden = true;
+  $("playback").pause();
+  inQuestion = false;
+  const proctor = window.Proctor ? Proctor.collect() : { status: "off", events: [] };
+  if (window.Proctor) Proctor.endQuestion();
+  if (!proctorOn()) proctor.status = "off";
+  $("phase").textContent = "Saving your answer…";
+  pendingUpload = { ...recording, questionId: current.id, tabSwitches, retakes, cameraOff, proctor };
+  upload(3);
+};
+
+const EXT = { "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg", "video/webm": "webm", "video/mp4": "mp4" };
+async function upload(attempts) {
+  const p = pendingUpload;
+  const form = new FormData();
+  form.append("question_id", p.questionId);
+  form.append("duration_seconds", p.duration.toFixed(1));
+  form.append("tab_switches", p.tabSwitches);
+  form.append("retakes", p.retakes);
+  form.append("camera_off", p.cameraOff);
+  form.append("proctor_events", JSON.stringify(p.proctor || { status: "off", events: [] }));
+  form.append("audio", p.blob, `answer.${EXT[p.blob.type] || "webm"}`);
+  if (p.video) form.append("video", p.video, `answer_video.${EXT[p.video.type] || "webm"}`);
+  try {
+    await call("/answer", { method: "POST", body: form });
+    pendingUpload = null;
+    $("reviewBox").hidden = true;
+    $("nextBtn").hidden = true;
+    nextQuestion();
+  } catch (e) {
+    if (e.status === 409) return nextQuestion();          // already saved (e.g. a retry after a slow response)
+    if (attempts > 1 && ![400, 413, 415].includes(e.status)) return setTimeout(() => upload(attempts - 1), 2000);
+    $("phase").textContent = "Upload failed";
+    $("qStatus").textContent = e.status ? e.message : "Check your internet connection, then retry. Your answer is kept until it uploads.";
+    $("retryBtn").hidden = false;
+  }
+}
+$("retryBtn").onclick = () => { $("retryBtn").hidden = true; $("qStatus").textContent = ""; $("phase").textContent = "Saving your answer…"; upload(3); };
+
+async function finish() {
+  try { await call("/finish", { method: "POST" }); } catch {}
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  show("vDone");
+}
+
+// ---------- integrity signals ----------
+document.addEventListener("visibilitychange", () => { if (document.hidden && inQuestion) tabSwitches++; });
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && inQuestion && proctorOn()) { Proctor.log("fullscreen_exit"); $("fsWarn").hidden = false; }
+  if (document.fullscreenElement) $("fsWarn").hidden = true;
+});
+["copy", "cut", "paste", "contextmenu"].forEach(type => document.addEventListener(type, e => {
+  if (!inQuestion) return;
+  e.preventDefault();
+  if (window.Proctor) Proctor.log("copy_paste");
+}));
+window.addEventListener("blur", () => { if (inQuestion && !document.hidden && window.Proctor) Proctor.log("focus_lost"); });
+window.addEventListener("beforeunload", e => { if (inQuestion || pendingUpload) { e.preventDefault(); e.returnValue = ""; } });
+
+init();
+</script>
+</body>
+</html>

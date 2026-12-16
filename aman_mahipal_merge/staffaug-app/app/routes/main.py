@@ -18,13 +18,16 @@ def dashboard():
     by_status = dict(db.session.query(Candidate.status, db.func.count(Candidate.id)).group_by(Candidate.status).all())
     stats = {
         "candidates": total,
-        "internal": by_source.get("internal", 0),
-        "external": total - by_source.get("internal", 0),
+        "internal": Candidate.query.filter(Candidate.is_internal.is_(True)).count(),
+        "bench": Candidate.query.filter(Candidate.is_internal.is_(True), Candidate.on_bench.is_(True)).count(),
+        "new_applications": MatchResult.query.filter(MatchResult.applied_at.isnot(None),
+                                                     MatchResult.stage == "Applied").count(),
         "open_jobs": JobDescription.query.filter_by(status="Open").count(),
         "matches": MatchResult.query.count(),
         "shortlisted": MatchResult.query.filter_by(stage="Shortlisted").count(),
         "ta_users": User.query.filter_by(role="ta", active=True).count(),
     }
+    stats["external"] = total - stats["internal"]
     skill_counter = Counter()
     for (skills,) in db.session.query(Candidate.skills).filter(Candidate.skills.isnot(None)).all():
         skill_counter.update(s.strip() for s in skills.split(",") if s.strip())

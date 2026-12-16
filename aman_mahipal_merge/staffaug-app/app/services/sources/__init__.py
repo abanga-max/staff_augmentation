@@ -16,7 +16,9 @@ CATEGORY_LABELS = {
 }
 
 # Values used in Candidate.source for manual / bulk entries
-IMPORT_SOURCES = {"internal": "Internal", "referral": "Employee Referral", "career_site": "Career Site",
+# "internal" is the historical key for profiles a recruiter entered directly; whether someone is one of our
+# employees is Candidate.is_internal, shown with the Internal / External labels.
+IMPORT_SOURCES = {"internal": "Direct entry", "referral": "Employee Referral", "career_site": "Career Site",
                   "naukri": "Naukri", "linkedin": "LinkedIn", "indeed": "Indeed", "dice": "Dice",
                   "foundit": "foundit", "shine": "Shine", "instahyre": "Instahyre", "other": "Other"}
 

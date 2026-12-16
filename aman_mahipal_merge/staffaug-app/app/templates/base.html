@@ -17,7 +17,7 @@
 <body>
 {% if current_user.is_authenticated %}
 {% set ep = request.endpoint or '' %}
-{% set section = {'main': 'Overview', 'jobs': 'Hiring', 'candidates': 'Hiring', 'admin': 'Administration', 'auth': 'Account'}.get(ep.split('.')[0], '') %}
+{% set section = {'main': 'Overview', 'jobs': 'Hiring', 'candidates': 'Hiring', 'resume_converter': 'Hiring', 'applications': 'Hiring', 'admin': 'Administration', 'auth': 'Account', 'manager': 'Candidate feedback', 'interviews': 'Candidate feedback'}.get(ep.split('.')[0], '') %}
 <div class="app-shell">
   <nav class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Main navigation">
     <div class="sidebar-inner">
@@ -29,11 +29,16 @@
         <button type="button" class="btn-close btn-close-white d-lg-none mt-2" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close"></button>
       </div>
       <ul class="nav flex-column gap-1">
+        {% if current_user.role == 'manager' %}
+        <li><a class="nav-link {{ 'active' if ep in ('manager.feedback', 'interviews.report') }}" href="{{ url_for('manager.feedback') }}"><i class="bi bi-clipboard2-check"></i> Candidate feedback</a></li>
+        {% else %}
         <li><a class="nav-link {{ 'active' if ep == 'main.dashboard' }}" href="{{ url_for('main.dashboard') }}"><i class="bi bi-grid-1x2"></i> Dashboard</a></li>
         <li class="nav-section">Hiring</li>
         <li><a class="nav-link {{ 'active' if ep.startswith('jobs.') }}" href="{{ url_for('jobs.list_jobs') }}"><i class="bi bi-briefcase"></i> Job Descriptions</a></li>
+        <li><a class="nav-link {{ 'active' if ep.startswith('applications.') }}" href="{{ url_for('applications.index') }}"><i class="bi bi-inboxes"></i> Applications{% set n_new = new_applications() %}{% if n_new %} <span class="badge rounded-pill text-bg-warning ms-auto" title="New applications to review">{{ n_new }}</span>{% endif %}</a></li>
         <li><a class="nav-link {{ 'active' if ep in ('candidates.list_candidates','candidates.detail','candidates.edit','candidates.new_candidate','candidates.from_resume') }}" href="{{ url_for('candidates.list_candidates') }}"><i class="bi bi-people"></i> Candidates</a></li>
         <li><a class="nav-link {{ 'active' if ep == 'candidates.bulk' }}" href="{{ url_for('candidates.bulk') }}"><i class="bi bi-cloud-arrow-up"></i> Bulk Import</a></li>
+        <li><a class="nav-link {{ 'active' if ep.startswith('resume_converter.') }}" href="{{ url_for('resume_converter.index') }}"><i class="bi bi-file-earmark-arrow-up"></i> Resume Converter</a></li>
         <li><a class="nav-link" href="{{ url_for('careers.index') }}" target="_blank" rel="noopener"><i class="bi bi-globe2"></i> Careers Page <i class="bi bi-box-arrow-up-right ms-auto small"></i></a></li>
         {% if current_user.is_admin %}
         <li class="nav-section">Administration</li>
@@ -41,6 +46,7 @@
         <li><a class="nav-link {{ 'active' if ep == 'admin.sources' }}" href="{{ url_for('admin.sources') }}"><i class="bi bi-plug"></i> Candidate Sources</a></li>
         <li><a class="nav-link {{ 'active' if ep == 'admin.ai_settings' }}" href="{{ url_for('admin.ai_settings') }}"><i class="bi bi-stars"></i> AI Matching</a></li>
         <li><a class="nav-link {{ 'active' if ep == 'admin.audit_log' }}" href="{{ url_for('admin.audit_log') }}"><i class="bi bi-journal-text"></i> Audit Log</a></li>
+        {% endif %}
         {% endif %}
       </ul>
       <div class="side-foot"><span class="dot"></span>{{ app_name }}</div>
@@ -53,7 +59,7 @@
         <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Open menu"><i class="bi bi-list fs-5"></i></button>
         <div class="crumb text-truncate">{% if section %}{{ section }} <i class="bi bi-chevron-right small mx-1"></i>{% endif %}<b>{{ self.title() }}</b></div>
         <div class="ms-auto d-flex align-items-center gap-2">
-          <a href="{{ url_for('jobs.new_job') }}" class="btn btn-sm btn-primary d-none d-md-inline-flex align-items-center gap-1"><i class="bi bi-plus-lg"></i> New JD</a>
+          {% if current_user.role != 'manager' %}<a href="{{ url_for('jobs.new_job') }}" class="btn btn-sm btn-primary d-none d-md-inline-flex align-items-center gap-1"><i class="bi bi-plus-lg"></i> New JD</a>{% endif %}
           <div class="dropdown user-menu">
             <button class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
               <span class="avatar">{{ (current_user.full_name.split()[0][:1] ~ (current_user.full_name.split()[-1][:1] if current_user.full_name.split()|length > 1 else ''))|upper }}</span>

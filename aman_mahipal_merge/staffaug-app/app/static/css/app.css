@@ -208,3 +208,13 @@ details summary { cursor: pointer; }
   .login-brand h1, .login-brand ul { display: none; }
   .login-brand::after { display: none; }
 }
+
+/* ---------- Internal vs external candidate labels ---------- */
+.kind-badge { font-weight: 600; letter-spacing: .01em; border: 1px solid transparent; vertical-align: middle; }
+.kind-badge i { font-size: .8em; }
+.kind-internal { background: #E3F5EA; color: #11603A; border-color: #A9DDBF; }   /* green: our employees */
+.kind-external { background: #E6EEFB; color: #1F4E9C; border-color: #B3C8EE; }   /* blue: everyone else */
+.kind-bench { background: #FFF2C6; color: #6B4E00; border-color: #F2B705; }      /* yellow: free to assign */
+tr.row-internal > td:first-child { box-shadow: inset 3px 0 0 #2E9E62; }
+tr.row-external > td:first-child { box-shadow: inset 3px 0 0 #3B6FD0; }
+.bench-card { border-left: 4px solid #2E9E62; }

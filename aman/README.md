@@ -1,4 +1,6 @@
 # Aman
 
-- [interview-agent/](interview-agent/): AI Interview Agent (questions from a JD, recorded answers, AI scoring, camera checks, recruiter report)
-- [docs/interfaces.md](docs/interfaces.md): draft data shapes shared with the other parts
+- [jd-interview-agent/](jd-interview-agent/): **AI Interview Agent** (current). One interview per JD: questions by seniority, recorded answers, AI scoring, camera checks, reports.
+- Combined with Mahipal's app: see [../aman_mahipal_merge/](../aman_mahipal_merge/).
+- [docs/interfaces.md](docs/interfaces.md): how the apps talk to each other.
+- [interview-agent/](interview-agent/): first version (one interview per candidate), kept for reference.

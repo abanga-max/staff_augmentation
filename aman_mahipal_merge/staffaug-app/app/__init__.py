@@ -2,7 +2,8 @@ import os
 import secrets
 
 import click
-from flask import Flask, render_template
+from flask import Flask, abort, render_template, request
+from flask_login import current_user
 
 from config import Config
 
@@ -19,14 +20,29 @@ def create_app(config_class=Config):
     csrf.init_app(app)
 
     from .routes.admin import bp as admin_bp
+    from .routes.applications import bp as applications_bp
     from .routes.auth import bp as auth_bp
     from .routes.candidates import bp as candidates_bp
     from .routes.careers import bp as careers_bp
     from .routes.jobs import bp as jobs_bp
+    from .routes.manager import bp as manager_bp
     from .routes.main import bp as main_bp
+    from .routes.resume_converter import bp as resume_converter_bp
 
-    for bp in (auth_bp, main_bp, admin_bp, candidates_bp, jobs_bp, careers_bp):
+    for bp in (auth_bp, main_bp, admin_bp, candidates_bp, jobs_bp, careers_bp, manager_bp, resume_converter_bp,
+               applications_bp):
         app.register_blueprint(bp)
+
+    @app.before_request
+    def restrict_manager_access():
+        if not current_user.is_authenticated or current_user.role != "manager":
+            return
+        allowed = {"static", "auth.change_password", "auth.logout", "manager.feedback"}
+        if request.endpoint in allowed:
+            return
+        if request.endpoint == "interviews.report" and request.method == "GET":
+            return
+        abort(403)
 
     with app.app_context():
         from . import models  # noqa: F401  (register tables)
@@ -35,11 +51,15 @@ def create_app(config_class=Config):
         db.create_all()
         _add_missing_columns()
         sync_source_configs()
+        from .services.candidate_classification import reclassify_existing_candidates
+
+        reclassify_existing_candidates()
         _ensure_first_admin(app)
 
     @app.context_processor
     def inject_brand():
-        return {"app_name": app.config["APP_NAME"], "app_tagline": app.config["APP_TAGLINE"]}
+        return {"app_name": app.config["APP_NAME"], "app_tagline": app.config["APP_TAGLINE"],
+                "new_applications": _new_applications}
 
     @app.errorhandler(403)
     def forbidden(_e):
@@ -68,6 +88,10 @@ def create_app(config_class=Config):
         db.session.commit()
         click.echo(f"Admin '{username}' created.")
 
+    # AI screening interviews (Aman): sidebar link, JD panel, builder, reports.
+    import interview_plugin
+    interview_plugin.register(app)
+
     return app
 
 
@@ -86,6 +110,13 @@ def _add_missing_columns():
                 ddl = col.type.compile(dialect=db.engine.dialect)
                 with db.engine.begin() as conn:
                     conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}'))
+
+
+def _new_applications():
+    """Applications still waiting for review (sidebar badge). Called from the template only when shown."""
+    from .models import MatchResult
+
+    return MatchResult.query.filter(MatchResult.applied_at.isnot(None), MatchResult.stage == "Applied").count()
 
 
 def _ensure_first_admin(app):

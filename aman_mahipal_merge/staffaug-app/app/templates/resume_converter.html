@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Resume Converter{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-8">
+    <div class="card p-4">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <span class="avatar"><i class="bi bi-file-earmark-arrow-up"></i></span>
+        <div>
+          <h1 class="h4 fw-bold mb-1">CIFL Resume Converter</h1>
+          <p class="text-muted mb-0">Create a formatted CIFL consultant profile from a PDF or DOCX resume.</p>
+        </div>
+      </div>
+
+      <div class="alert alert-warning" role="note">
+        <strong>Privacy notice:</strong> To create the profile, extracted resume text—including any personal
+        details in it—is sent to OpenAI using the configured API key. An uploaded file is processed temporarily
+        and is not added to the candidate database; a candidate's saved resume can be converted and the result
+        stored on their profile. Review the generated document for accuracy.
+      </div>
+
+      <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if candidate %}
+        <input type="hidden" name="candidate_id" value="{{ candidate.id }}">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Saved resume</label>
+          <div class="form-control-plaintext">{{ candidate.full_name }} · {{ resume_name or 'Resume file' }}</div>
+        </div>
+        <div class="form-check mb-2">
+          <input class="form-check-input" id="save_to_profile" name="save_to_profile" type="checkbox" value="1" checked>
+          <label class="form-check-label" for="save_to_profile">
+            Save the CIFL resume to {{ candidate.full_name }}'s profile{% if candidate.cifl_resume_filename %} (replaces the current one){% endif %}
+            <span class="text-muted small">· untick to only download it</span>
+          </label>
+        </div>
+        {% else %}
+        <div class="mb-3">
+          <label for="resume" class="form-label fw-semibold">Resume (PDF or DOCX, up to {{ max_upload_mb }} MB)</label>
+          <input class="form-control" id="resume" name="resume" type="file" accept=".pdf,.docx"
+                 required>
+        </div>
+        {% endif %}
+        <div class="form-check mb-3">
+          <input class="form-check-input" id="confirm_external_processing" name="confirm_external_processing"
+                 type="checkbox" value="yes" required>
+          <label class="form-check-label" for="confirm_external_processing">
+            I understand the resume text will be sent to OpenAI for conversion.
+          </label>
+        </div>
+        <button class="btn btn-primary" type="submit">
+          <i class="bi bi-magic me-1"></i> {{ 'Convert' if candidate else 'Convert and download' }}
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -6,6 +6,7 @@ from flask import current_app
 
 from ..extensions import db
 from ..models import Candidate, MatchResult, SearchRun, utcnow
+from .candidate_classification import classify_candidate
 from . import ai
 from .matching import job_skills, job_vector, score_candidate
 from .skills import normalize_list
@@ -52,6 +53,7 @@ def upsert_candidate(data: dict, source: str, user_id=None):
             setattr(cand, f, val)
     if not cand.full_name:
         cand.full_name = "Unknown"
+    classify_candidate(cand)
     return cand, created
 
 
@@ -158,7 +160,9 @@ def run_search(job, source_keys, user_id, include_internal=True, use_ai=False):
             errors["AI matching"] = "Not configured (admin must enable it, add an API key and choose a model)."
         else:
             # Claude re-scores the top N by rule score; fresh evaluations are reused, stale ones redone.
-            top = (MatchResult.query.filter_by(job_id=job.id)
+            # Internal employees are assigned from the bench, so they are never sent for AI screening.
+            top = (MatchResult.query.filter_by(job_id=job.id).join(Candidate)
+                   .filter(Candidate.is_internal.isnot(True))
                    .order_by(MatchResult.rule_score.desc()).limit(settings.top_n).all())
             todo = [m for m in top if ai_is_stale(m, job)]
             ai_evaluated, usage, ai_errors = ai_rescore(job, todo, settings)
