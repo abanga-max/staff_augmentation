@@ -1,7 +1,8 @@
 import csv
 import io
+import secrets
 
-from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 
 from ..extensions import db
@@ -10,13 +11,16 @@ import json
 from ..models import AppSetting, Candidate, JobDescription, JobPosting, MatchResult, utcnow
 from ..services import job_portals
 from ..services import ai
-from ..services.matching import job_skills
+from ..services.candidate_email import EmailDeliveryError, send_candidate_email, smtp_is_configured
+from ..services.matching import job_skills, score_candidate
 from ..services.search import ai_is_stale, ai_rescore, run_search
 from ..services.skills import extract_skills, normalize_list
 from ..services.sources import REGISTRY, ready_sources, source_label
 from ..utils import admin_required, audit, clean, is_local_url, public_url, to_float
 
 bp = Blueprint("jobs", __name__, url_prefix="/jobs")
+QUICK_ACTION_STAGES = ["Screening", "Shortlisted", "Offered", "Hired", "Rejected", "On Hold"]
+_EMAIL_DRAFTS_KEY = "candidate_action_email_drafts"
 
 
 @bp.before_request
@@ -128,11 +132,60 @@ def detail(job_id):
                      .filter(MatchResult.job_id == job.id).distinct().all()]
     stage_counts = dict(db.session.query(MatchResult.stage, db.func.count(MatchResult.id))
                         .filter(MatchResult.job_id == job.id).group_by(MatchResult.stage).all())
+    kind = request.args.get("kind", "")
+    if kind in ("internal", "external"):
+        matches = [m for m in matches if bool(m.candidate.is_internal) == (kind == "internal")]
     return render_template("jobs/detail.html", job=job, matches=matches, req=req, pref=pref,
                            ready=ready_sources(), all_sources=REGISTRY, source_label=source_label,
                            stages=MatchResult.STAGES, stage_counts=stage_counts, match_sources=match_sources,
-                           args=request.args, ai_settings=ai.get_settings(), analysis=job.ai_analysis_dict,
+                           quick_action_stages=QUICK_ACTION_STAGES, args=request.args, ai_settings=ai.get_settings(),
+                           analysis=job.ai_analysis_dict, bench=_bench_for(job, req, pref),
                            ai_is_stale=ai_is_stale)
+
+
+def _bench_for(job, req, pref, limit=10):
+    """Internal employees on the bench, best fit for this JD first, with any existing match for the JD."""
+    bench = Candidate.query.filter(Candidate.is_internal.is_(True), Candidate.on_bench.is_(True)).all()
+    if not bench:
+        return []
+    existing = {m.candidate_id: m for m in MatchResult.query.filter(
+        MatchResult.job_id == job.id, MatchResult.candidate_id.in_([c.id for c in bench])).all()}
+    rows = []
+    for cand in bench:
+        res = score_candidate(cand, job, req, pref)
+        rows.append({"candidate": cand, "score": res["score"], "matched": res["matched"],
+                     "missing": res["missing"], "match": existing.get(cand.id)})
+    rows.sort(key=lambda r: -r["score"])
+    return rows[:limit]
+
+
+@bp.route("/<int:job_id>/assign/<int:cand_id>", methods=["POST"])
+def assign_internal(job_id, cand_id):
+    """Assign an internal bench employee straight to this opening: no AI screening, interview or email."""
+    job = db.get_or_404(JobDescription, job_id)
+    cand = db.get_or_404(Candidate, cand_id)
+    if not cand.is_internal:
+        flash(f"{cand.full_name} is an external candidate. External candidates go through screening and "
+              "interviews before they can be hired.", "warning")
+        return redirect(url_for("jobs.detail", job_id=job.id))
+    if job.status != "Open":
+        flash(f"This JD is {job.status.lower()}. Reopen it before assigning anyone.", "warning")
+        return redirect(url_for("jobs.detail", job_id=job.id))
+    match = MatchResult.query.filter_by(job_id=job.id, candidate_id=cand.id).first()
+    if not match:
+        res = score_candidate(cand, job)
+        match = MatchResult(job_id=job.id, candidate_id=cand.id, score=res["score"], rule_score=res["score"],
+                            matched_skills=", ".join(res["matched"]), missing_skills=", ".join(res["missing"]),
+                            breakdown=json.dumps(res["breakdown"]))
+        db.session.add(match)
+    match.stage = "Assigned"
+    cand.on_bench = False
+    cand.status = "Assigned"
+    db.session.flush()
+    audit("internal_assign", f"Internal candidate #{cand.id} {cand.full_name} assigned to JD #{job.id}", commit=False)
+    db.session.commit()
+    flash(f"{cand.full_name} assigned to {job.title} and taken off the bench.", "success")
+    return redirect(request.referrer or url_for("jobs.detail", job_id=job.id))
 
 
 @bp.route("/<int:job_id>/search", methods=["POST"])
@@ -159,16 +212,162 @@ def search(job_id):
 
 @bp.route("/<int:job_id>/match/<int:match_id>", methods=["POST"])
 def update_match(job_id, match_id):
+    job = db.get_or_404(JobDescription, job_id)
     m = db.get_or_404(MatchResult, match_id)
     if m.job_id != job_id:
         return redirect(url_for("jobs.detail", job_id=job_id))
     stage = request.form.get("stage")
-    if stage in MatchResult.STAGES:
-        m.stage = stage
     if "notes" in request.form:
         m.notes = clean(request.form.get("notes"), 2000) or None
-    audit("match_update", f"JD #{job_id} candidate #{m.candidate_id} -> {m.stage}")
+    audit("match_update", f"JD #{job_id} candidate #{m.candidate_id} notes updated")
+    if stage in QUICK_ACTION_STAGES:
+        return _start_match_action(job, m, stage)
+    if stage == "Interview":
+        return _start_match_action(job, m, "interview")
     return redirect(request.referrer or url_for("jobs.detail", job_id=job_id))
+
+
+def _status_email(candidate, job, stage, interview_link=None):
+    subject = f"Update on your application for {job.title}"
+    if interview_link:
+        update = (
+            f"We'd like you to complete an interview for {job.title}. "
+            f"Use your personal interview link:\n{interview_link}"
+        )
+    else:
+        updates = {
+            "Screening": f"Your application for {job.title} is now in screening.",
+            "Shortlisted": f"You have been shortlisted for {job.title}. Our team will be in touch about next steps.",
+            "Offered": f"Your application for {job.title} has progressed to the offer stage. Our team will contact you with details.",
+            "Hired": f"We're pleased to confirm your selection for {job.title}. Our team will share the next steps.",
+            "Rejected": f"After reviewing your application for {job.title}, we will not be progressing further for this role.",
+            "On Hold": f"Your application for {job.title} is currently on hold. We will share an update when we have one.",
+        }
+        update = updates.get(stage, f"Your application for {job.title} has an update: {stage}.")
+    body = (
+        f"Hello {candidate.full_name},\n\n"
+        f"{update}\n\n"
+        "If you have questions, please reply to this email.\n\n"
+        "Regards,\nTalent Acquisition Team"
+    )
+    return subject, body
+
+
+def _render_action_email_preview(job, match, stage, interview_link=None, draft_id=None, subject=None, body=None):
+    drafts = session.get(_EMAIL_DRAFTS_KEY, {})
+    if draft_id is None:
+        draft_id = secrets.token_urlsafe(16)
+        drafts[draft_id] = {"job_id": job.id, "match_id": match.id, "stage": stage}
+        session[_EMAIL_DRAFTS_KEY] = dict(list(drafts.items())[-3:])
+    if subject is None or body is None:
+        subject, body = _status_email(match.candidate, job, stage, interview_link)
+    return render_template(
+        "jobs/email_preview.html",
+        job=job,
+        match=match,
+        candidate=match.candidate,
+        stage=stage,
+        draft_id=draft_id,
+        subject=subject,
+        body=body,
+        mail_configured=smtp_is_configured(),
+        mail_sender=current_app.config.get("MAIL_DEFAULT_SENDER", ""),
+    )
+
+
+def _start_match_action(job, match, action):
+    if match.candidate.is_internal:
+        flash(f"{match.candidate.full_name} is an internal employee: no screening, interview or status email is "
+              "needed. Use Assign directly instead.", "info")
+        return redirect(url_for("jobs.detail", job_id=job.id))
+    if not match.candidate.email:
+        flash(f"{match.candidate.full_name} has no email address. Add one before taking this action.", "warning")
+        return redirect(url_for("jobs.detail", job_id=job.id))
+
+    interview_link = None
+    if action == "interview":
+        from interview_plugin import client as interview_client
+
+        try:
+            agent_job = interview_client.sync(job)
+            if not agent_job:
+                raise interview_client.AgentError("The interview service could not prepare this job.")
+            invitation = interview_client.invite(job, match.candidate.full_name, match.candidate.email)
+        except interview_client.AgentError as error:
+            flash(f"Could not create an interview invitation: {error}", "danger")
+            return redirect(url_for("jobs.detail", job_id=job.id))
+        interview_link = invitation.get("interview_link")
+        if not interview_link:
+            current_app.logger.error("Interview service returned no link for JD %s / match %s", job.id, match.id)
+            flash("The interview service did not return an invitation link. No stage was changed.", "danger")
+            return redirect(url_for("jobs.detail", job_id=job.id))
+        stage = "Interview"
+    else:
+        stage = action
+
+    return _render_action_email_preview(job, match, stage, interview_link)
+
+
+@bp.route("/<int:job_id>/match/<int:match_id>/quick-action", methods=["POST"])
+def match_quick_action(job_id, match_id):
+    job = db.get_or_404(JobDescription, job_id)
+    match = db.get_or_404(MatchResult, match_id)
+    if match.job_id != job.id:
+        abort(404)
+
+    action = request.form.get("action", "")
+    if action == "resume_converter":
+        if not match.candidate.resume_filename:
+            flash(f"{match.candidate.full_name} has no saved resume to convert.", "warning")
+            return redirect(url_for("jobs.detail", job_id=job.id))
+        return redirect(url_for("resume_converter.index", candidate_id=match.candidate_id))
+    if action not in QUICK_ACTION_STAGES and action != "interview":
+        abort(400)
+    return _start_match_action(job, match, action)
+
+
+@bp.route("/<int:job_id>/match/<int:match_id>/email-preview", methods=["POST"])
+def confirm_match_action(job_id, match_id):
+    job = db.get_or_404(JobDescription, job_id)
+    match = db.get_or_404(MatchResult, match_id)
+    if match.job_id != job.id:
+        abort(404)
+
+    draft_id = request.form.get("draft_id", "")
+    drafts = session.get(_EMAIL_DRAFTS_KEY, {})
+    draft = drafts.get(draft_id)
+    if not draft or draft.get("job_id") != job.id or draft.get("match_id") != match.id:
+        flash("That email preview expired. Please start the action again.", "warning")
+        return redirect(url_for("jobs.detail", job_id=job.id))
+    stage = draft.get("stage")
+    if stage not in QUICK_ACTION_STAGES and stage != "Interview":
+        abort(400)
+    if not match.candidate.email:
+        flash("The candidate no longer has an email address. Update the profile and try again.", "warning")
+        return redirect(url_for("jobs.detail", job_id=job.id))
+
+    subject = (request.form.get("subject") or "").strip()[:200]
+    body = (request.form.get("body") or "").strip()[:20000]
+    if not subject or not body:
+        flash("Both the email subject and message are required.", "danger")
+        return _render_action_email_preview(job, match, stage, draft_id=draft_id, subject=subject, body=body)
+    if not smtp_is_configured():
+        flash("SMTP is not configured. No email was sent and the JD stage was not changed.", "danger")
+        return _render_action_email_preview(job, match, stage, draft_id=draft_id, subject=subject, body=body)
+
+    try:
+        send_candidate_email(match.candidate.email, subject, body)
+    except EmailDeliveryError as error:
+        flash(str(error), "danger")
+        return _render_action_email_preview(job, match, stage, draft_id=draft_id, subject=subject, body=body)
+
+    match.stage = stage
+    audit("candidate_stage_email", f"JD #{job.id} match #{match.id} -> {stage}; email sent", commit=False)
+    db.session.commit()
+    drafts.pop(draft_id, None)
+    session[_EMAIL_DRAFTS_KEY] = drafts
+    flash(f"Email sent to {match.candidate.email}; JD stage updated to {stage}.", "success")
+    return redirect(url_for("jobs.detail", job_id=job.id))
 
 
 @bp.route("/<int:job_id>/export.csv")
@@ -239,13 +438,16 @@ def ai_evaluate(job_id):
         return redirect(url_for("jobs.detail", job_id=job.id))
     match_id = request.form.get("match_id", type=int)
     if match_id:
-        matches = MatchResult.query.filter_by(job_id=job.id, id=match_id).all()
+        matches = MatchResult.query.filter_by(job_id=job.id, id=match_id).join(Candidate).filter(
+            Candidate.is_internal.isnot(True)).all()
     else:
-        top = (MatchResult.query.filter_by(job_id=job.id).order_by(MatchResult.rule_score.desc())
-               .limit(settings.top_n).all())
+        top = (MatchResult.query.filter_by(job_id=job.id).join(Candidate)
+               .filter(Candidate.is_internal.isnot(True))
+               .order_by(MatchResult.rule_score.desc()).limit(settings.top_n).all())
         matches = [m for m in top if ai_is_stale(m, job)]
     if not matches:
-        flash("Nothing to evaluate: the top candidates already have up-to-date AI evaluations.", "info")
+        flash("Nothing to evaluate: the top external candidates already have up-to-date AI evaluations "
+              "(internal employees are not AI-screened).", "info")
         return redirect(url_for("jobs.detail", job_id=job.id))
     n, usage, errors = ai_rescore(job, matches, settings)
     audit("job_ai_evaluate", f"JD #{job.id}: AI evaluated {n} ({usage['input']}+{usage['output']} tokens)")

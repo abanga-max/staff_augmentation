@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import skills, score_badge, pager, kind_badge %}
+{% block title %}Applications{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h3 class="page-title mb-0">Applications <span class="text-muted fs-6">({{ pagination.total }}{% if pagination.total != total %} of {{ total }}{% endif %})</span></h3>
+    <div class="text-muted small">Candidates who applied through the careers page, newest first.
+      {% if stage_counts.get('Applied') %}<b>{{ stage_counts.get('Applied') }}</b> still waiting for review.{% endif %}</div>
+  </div>
+  <a href="{{ url_for('careers.index') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-globe2"></i> Careers page</a>
+</div>
+
+<form class="card p-3 mb-3">
+  <div class="row g-2">
+    <div class="col-md-3"><input name="q" class="form-control" placeholder="Name, email, phone, skill…" value="{{ args.q or '' }}"></div>
+    <div class="col-md-3"><select name="job" class="form-select"><option value="">All jobs</option>
+      {% for j in jobs %}<option value="{{ j.id }}" {{ 'selected' if args.get('job')|int(0) == j.id }}>{{ j.title }}{% if j.status != 'Open' %} ({{ j.status }}){% endif %}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><select name="stage" class="form-select"><option value="">All stages</option>
+      {% for s in stages %}{% if stage_counts.get(s) %}<option {{ 'selected' if args.stage==s }}>{{ s }} ({{ stage_counts.get(s) }})</option>{% endif %}{% endfor %}</select></div>
+    <div class="col-md-2"><select name="kind" class="form-select"><option value="">Internal &amp; external</option>
+      <option value="internal" {{ 'selected' if args.kind=='internal' }}>Internal only</option>
+      <option value="external" {{ 'selected' if args.kind=='external' }}>External only</option></select></div>
+    <div class="col-md-2 d-flex gap-2"><button class="btn btn-dark flex-grow-1">Filter</button>
+      {% if args %}<a href="{{ url_for('applications.index') }}" class="btn btn-link">Clear</a>{% endif %}</div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead class="table-light"><tr><th>Applied</th><th>Candidate</th><th>Job applied for</th><th>Fit</th><th>Experience / notice</th><th>Skills</th><th>Stage</th><th></th></tr></thead>
+    <tbody>
+    {% for m in pagination.items %}{% set c = m.candidate %}{% set j = m.job %}
+      <tr class="{{ 'row-internal' if c.is_internal else 'row-external' }}">
+        <td class="small text-nowrap">{{ m.applied_at.strftime('%d %b %Y') }}<div class="text-muted">{{ m.applied_at.strftime('%H:%M') }} UTC</div></td>
+        <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a> {{ kind_badge(c) }}
+          <div class="small text-muted">{{ c.current_title or '' }}{% if c.current_company %} @ {{ c.current_company }}{% endif %}</div>
+          <div class="small">{% if c.email %}<i class="bi bi-envelope"></i> {{ c.email }}{% endif %}{% if c.phone %} · <i class="bi bi-telephone"></i> {{ c.phone }}{% endif %}{% if c.location %} · {{ c.location }}{% endif %}</div></td>
+        <td><a href="{{ url_for('jobs.detail', job_id=j.id) }}" class="fw-semibold">{{ j.title }}</a>
+          <div class="small text-muted">{{ j.location or '' }}{% if j.status != 'Open' %} · <span class="text-danger">{{ j.status }}</span>{% endif %}</div></td>
+        <td>{{ score_badge(m.score) }}</td>
+        <td class="small">{{ ('%g' % c.total_experience) ~ ' yrs' if c.total_experience is not none else '—' }}
+          <div class="text-muted">{{ c.notice_period or '' }}</div></td>
+        <td style="max-width:260px">{{ skills(m.matched_list[:5], 'ok') }}{{ skills(m.missing_list[:3], 'miss') }}</td>
+        <td><span class="badge {{ 'text-bg-warning' if m.stage == 'Applied' else 'text-bg-secondary' }}">{{ m.stage }}</span></td>
+        <td class="text-end text-nowrap">
+          {% if c.resume_filename %}<a href="{{ url_for('candidates.resume', cand_id=c.id) }}" class="btn btn-sm btn-outline-secondary" title="Download resume"><i class="bi bi-file-earmark-arrow-down"></i></a>{% endif %}
+          {% if c.cifl_resume_filename %}<a href="{{ url_for('candidates.cifl_resume', cand_id=c.id) }}" class="btn btn-sm btn-outline-secondary" title="Download CIFL resume"><i class="bi bi-file-earmark-word"></i></a>{% endif %}
+          <a href="{{ url_for('jobs.detail', job_id=j.id, stage=m.stage) }}" class="btn btn-sm btn-outline-primary">Review</a>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8"><div class="empty-state"><i class="bi bi-inboxes"></i><div class="fw-semibold text-dark">No applications{{ ' match these filters' if args else ' yet' }}</div>
+        <div class="small">Publish a JD to the careers page from <b>Post job</b> on the JD to start receiving applications.</div></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<div class="mt-3">{{ pager(pagination, 'applications.index', args) }}</div>
+{% endblock %}

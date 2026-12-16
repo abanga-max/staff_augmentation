@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf %}
+{% from "_macros.html" import csrf, kind_badge %}
 {% block title %}Interview · {{ job.title }}{% endblock %}
 {% block content %}
 {% set a = agent_job or {} %}{% set d = settings.defaults or {} %}
@@ -112,6 +112,7 @@
     {% for m in matches %}{% set c = m.candidate %}{% set r = by_email.get((c.email or '')|lower) %}
       <tr>
         <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a>
+          {{ kind_badge(c) }}
           <div class="small text-muted">{{ c.email or 'no email' }}</div></td>
         <td>{{ '%.0f' % m.score }}</td>
         <td><span class="badge text-bg-light border">{{ m.stage }}</span></td>
@@ -121,6 +122,8 @@
             <a href="{{ url_for('interviews.report', interview_id=r.interview_id, job=job.id) }}" class="btn btn-sm btn-primary">View report</a>
           {% elif r %}
             <button type="button" class="btn btn-sm btn-outline-secondary" onclick="navigator.clipboard.writeText('{{ r.interview_link }}');this.textContent='Copied'">Copy link</button>
+          {% elif c.is_internal %}
+            <span class="small text-muted">Internal · no interview</span>
           {% elif a.status == 'live' and c.email %}
             <form method="post" action="{{ url_for('interviews.invite', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
               <button class="btn btn-sm btn-outline-primary"><i class="bi bi-send"></i> Send interview</button></form>

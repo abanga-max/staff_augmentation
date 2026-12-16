@@ -13,6 +13,8 @@ bp = Blueprint("auth", __name__)
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
+        if current_user.role == "manager":
+            return redirect(url_for("manager.feedback"))
         return redirect(url_for("main.dashboard"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -25,6 +27,8 @@ def login():
             login_user(user, remember=bool(request.form.get("remember")))
             user.last_login = utcnow()
             audit("login", f"{user.username} logged in")
+            if user.role == "manager":
+                return redirect(url_for("manager.feedback"))
             nxt = request.args.get("next")
             if not nxt or urlparse(nxt).netloc or not nxt.startswith("/"):
                 nxt = url_for("main.dashboard")

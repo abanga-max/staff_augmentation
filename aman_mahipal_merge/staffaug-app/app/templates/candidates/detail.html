@@ -1,17 +1,24 @@
 {% extends "base.html" %}
-{% from "_macros.html" import skills, score_badge, csrf %}
+{% from "_macros.html" import skills, score_badge, csrf, kind_badge %}
 {% block title %}{{ cand.full_name }}{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
   <div>
-    <h3 class="page-title mb-0">{{ cand.full_name }}</h3>
+    <h3 class="page-title mb-0">{{ cand.full_name }} <span class="fs-6 align-middle">{{ kind_badge(cand) }}</span></h3>
     <div class="text-muted">{{ cand.current_title or '' }}{% if cand.current_company %} @ {{ cand.current_company }}{% endif %}</div>
   </div>
   <div class="d-flex gap-2 flex-wrap">
-    <form method="post" action="{{ url_for('candidates.set_status', cand_id=cand.id) }}" class="d-flex gap-1">{{ csrf() }}
-      <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+    <form method="post" action="{{ url_for('candidates.set_status', cand_id=cand.id) }}" class="d-flex gap-1 align-items-center">{{ csrf() }}
+      <label class="small text-muted" for="candidate-global-status">Global status</label>
+      <select name="status" id="candidate-global-status" class="form-select form-select-sm" title="This global status is separate from JD-specific stages." onchange="this.form.submit()">
         {% for s in statuses %}<option {{ 'selected' if cand.status==s }}>{{ s }}</option>{% endfor %}</select>
     </form>
+    {% if cand.is_internal %}
+    <form method="post" action="{{ url_for('candidates.set_bench', cand_id=cand.id) }}">{{ csrf() }}
+      <input type="hidden" name="on_bench" value="{{ '0' if cand.on_bench else '1' }}">
+      <button class="btn btn-sm {{ 'btn-outline-secondary' if cand.on_bench else 'btn-success' }}">
+        <i class="bi bi-hourglass-split"></i> {{ 'Take off bench' if cand.on_bench else 'Put on bench' }}</button></form>
+    {% endif %}
     <a href="{{ url_for('candidates.edit', cand_id=cand.id) }}" class="btn btn-sm btn-outline-primary">Edit</a>
     {% if cand.resume_filename %}<a href="{{ url_for('candidates.resume', cand_id=cand.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-earmark-arrow-down"></i> Resume</a>{% endif %}
     {% if current_user.is_admin %}
@@ -31,11 +38,32 @@
         <dt class="col-5">Education</dt><dd class="col-7">{{ cand.education or '—' }}</dd>
         <dt class="col-5">Notice period</dt><dd class="col-7">{{ cand.notice_period or '—' }}</dd>
         <dt class="col-5">CTC (current / expected)</dt><dd class="col-7">{{ cand.current_ctc or '—' }} / {{ cand.expected_ctc or '—' }}</dd>
+        <dt class="col-5">Type</dt><dd class="col-7">{{ kind_badge(cand) }}{% if cand.is_internal %}<div class="text-muted mt-1">{{ 'Company email domain' if email_is_internal else 'Marked internal by TA' }}. Internal employees skip AI screening and interviews.</div>{% endif %}</dd>
         <dt class="col-5">Source</dt><dd class="col-7">{{ source_label(cand.source) }}</dd>
         <dt class="col-5">LinkedIn</dt><dd class="col-7">{% if cand.linkedin_url %}<a href="{{ cand.linkedin_url }}" target="_blank" rel="noopener">Open profile</a>{% else %}—{% endif %}</dd>
         <dt class="col-5">Other profile</dt><dd class="col-7">{% if cand.profile_url %}<a href="{{ cand.profile_url }}" target="_blank" rel="noopener">Open</a>{% else %}—{% endif %}</dd>
         <dt class="col-5">Added</dt><dd class="col-7">{{ cand.created_at.strftime('%d %b %Y') }}{% if cand.created_by %} by {{ cand.created_by.full_name }}{% endif %}</dd>
       </dl>
+    </div>
+    <div class="card p-3 mt-3" id="cifl-resume">
+      <h6 class="fw-bold"><i class="bi bi-file-earmark-word"></i> CIFL resume</h6>
+      {% if cand.cifl_resume_filename %}
+      <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
+        <div class="small">Saved {{ cand.cifl_resume_at.strftime('%d %b %Y %H:%M') ~ ' UTC' if cand.cifl_resume_at else '' }}</div>
+        <a href="{{ url_for('candidates.cifl_resume', cand_id=cand.id) }}" class="btn btn-sm btn-primary"><i class="bi bi-download"></i> Download CIFL resume</a>
+      </div>
+      {% endif %}
+      {% if convertible and converter_ready %}
+      <form method="post" action="{{ url_for('resume_converter.index') }}">{{ csrf() }}
+        <input type="hidden" name="candidate_id" value="{{ cand.id }}">
+        <input type="hidden" name="save_to_profile" value="1">
+        <div class="form-check small mb-2"><input class="form-check-input" type="checkbox" name="confirm_external_processing" value="yes" id="cifl-consent" required>
+          <label class="form-check-label" for="cifl-consent">I understand the resume text will be sent to OpenAI for conversion.</label></div>
+        <button class="btn btn-sm btn-outline-primary"><i class="bi bi-magic"></i> {{ 'Re-convert and replace' if cand.cifl_resume_filename else 'Convert to CIFL resume and save here' }}</button>
+      </form>
+      {% elif not cand.resume_filename %}<div class="small text-muted">Upload a resume (Edit) to create a CIFL resume.</div>
+      {% elif not convertible %}<div class="small text-muted">Resume Converter needs a PDF or DOCX resume; this candidate's resume is another format.</div>
+      {% else %}<div class="small text-muted">Resume Converter is not configured. An administrator must set <code>OPENAI_API_KEY</code>.</div>{% endif %}
     </div>
     <div class="card p-3 mt-3"><h6 class="fw-bold">Skills</h6>{{ skills(cand.skill_list) or '—' }}</div>
     {% if cand.summary %}<div class="card p-3 mt-3"><h6 class="fw-bold">Summary</h6><div class="small" style="white-space:pre-line">{{ cand.summary }}</div></div>{% endif %}

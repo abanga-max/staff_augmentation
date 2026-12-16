@@ -1,14 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Interview report · {{ iv.candidate_name }}{% endblock %}
 {% block content %}
-<div class="small text-muted mb-1"><a href="{{ url_for('interviews.index') }}">Interviews</a>
-  {% if job %}<i class="bi bi-chevron-right small"></i> <a href="{{ url_for('interviews.builder', job_id=job.id) }}#candidates">{{ job.title }}</a>{% endif %}</div>
+<div class="small text-muted mb-1">
+  {% if is_manager %}<a href="{{ url_for('manager.feedback') }}">Candidate feedback</a>
+  {% else %}<a href="{{ url_for('interviews.index') }}">Interviews</a>
+    {% if job %}<i class="bi bi-chevron-right small"></i> <a href="{{ url_for('interviews.builder', job_id=job.id) }}#candidates">{{ job.title }}</a>{% endif %}
+  {% endif %}
+</div>
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
   <div>
     <h3 class="page-title mb-0">{{ iv.candidate_name }}</h3>
-    <div class="text-muted">{{ iv.candidate_email }} · {{ iv.role_title }} · {{ (iv.seniority or '')|capitalize }} level · {{ iv.stage_label }}</div>
+    <div class="text-muted">{% if not is_manager %}{{ iv.candidate_email }} · {% endif %}{{ iv.role_title }} · {{ (iv.seniority or '')|capitalize }} level · {{ iv.stage_label }}</div>
   </div>
+  {% if not is_manager %}
   <a href="{{ agent_url }}/admin/report/{{ iv.id }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">Recordings &amp; full details <i class="bi bi-box-arrow-up-right"></i></a>
+  {% endif %}
 </div>
 {% if not rep %}
   <div class="card p-3 text-muted">No report yet. It appears here once the candidate finishes and the answers are scored.</div>

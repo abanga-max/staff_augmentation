@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -133,6 +134,63 @@ class SmokeTest(unittest.TestCase):
         c.post(f"/admin/users/{ta_id}/toggle")
         self.logout()
         self.assertIn(b"deactivated", self.login("ta1", "TaPass123").data)
+        self.logout()
+
+        # Managers can see candidate status and feedback, but no other application area.
+        self.login("admin", "Admin12345")
+        with self.app.app_context():
+            candidate = Candidate.query.filter_by(email="rahul.verma@mail.com").one()
+            candidate.status = "On Hold"
+            match = MatchResult.query.filter_by(candidate_id=candidate.id).first()
+            match.ai_verdict = "Strong fit"
+            match.ai_summary = "Strong relevant backend experience."
+            match.ai_strengths = '["Python", "Django"]'
+            manager_job_id = match.job_id
+            manager_candidate_email = candidate.email
+            db.session.commit()
+        r = c.post("/admin/users/new", data={"username": "manager1", "email": "manager1@x.com",
+                                              "full_name": "Morgan Manager", "role": "manager",
+                                              "password": "Manager123"}, follow_redirects=True)
+        self.assertIn(b"Manager account", r.data)
+        self.logout()
+        self.assertIn(b"Candidate feedback", self.login("manager1", "Manager123").data)
+        feedback = c.get("/manager/feedback")
+        self.assertEqual(feedback.status_code, 200)
+        self.assertIn(b"Rahul Verma", feedback.data)
+        self.assertIn(b"On Hold", feedback.data)
+        self.assertIn(b"Strong relevant backend experience.", feedback.data)
+        self.assertNotIn(b"rahul.verma@mail.com", feedback.data)
+        for url in ("/", "/admin/users", "/candidates/", "/candidates/new", "/jobs/", "/interviews/"):
+            self.assertEqual(c.get(url).status_code, 403, url)
+        self.assertEqual(c.post("/manager/feedback").status_code, 403)
+        self.assertEqual(c.get("/account/password").status_code, 200)
+
+        old_agent_url = self.app.config["INTERVIEW_AGENT_URL"]
+        self.app.config["INTERVIEW_AGENT_URL"] = "http://agent.test"
+        attempt = {"interview_id": 55, "candidate_email": manager_candidate_email,
+                   "overall_score": 8.0, "recommendation": "proceed"}
+        report = {"candidate_name": "Rahul Verma", "candidate_email": manager_candidate_email,
+                  "role_title": "Python Developer", "seniority": "senior",
+                  "stage_label": "AI screening - recommended",
+                  "report": {"overall_score": 8.0, "recommendation_label": "Recommended",
+                             "summary": "Good feedback.", "strengths": ["Python"], "concerns": [],
+                             "follow_up_questions": [], "questions": []}}
+        try:
+            with patch("interview_plugin.views.client.results", return_value=[attempt]), \
+                    patch("interview_plugin.views.client.interview", return_value=report):
+                r = c.get(f"/interviews/report/55?job={manager_job_id}")
+                self.assertEqual(r.status_code, 200)
+                self.assertIn(b"Rahul Verma", r.data)
+                self.assertNotIn(manager_candidate_email.encode(), r.data)
+                self.assertNotIn(b"Recordings", r.data)
+
+            with patch("interview_plugin.views.client.results",
+                       return_value=[{**attempt, "candidate_email": "unmatched@example.com"}]), \
+                    patch("interview_plugin.views.client.interview") as get_interview:
+                self.assertEqual(c.get(f"/interviews/report/55?job={manager_job_id}").status_code, 404)
+                get_interview.assert_not_called()
+        finally:
+            self.app.config["INTERVIEW_AGENT_URL"] = old_agent_url
 
 
 if __name__ == "__main__":

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Review candidate email{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-8">
+    <div class="card p-4">
+      <h3 class="page-title mb-1">Review email to {{ candidate.full_name }}</h3>
+      <p class="text-muted mb-3">This will update the <b>{{ job.title }}</b> match stage to <b>{{ stage }}</b> only after email delivery succeeds.</p>
+      {% if not mail_configured %}
+      <div class="alert alert-warning">
+        SMTP is not configured. No email will be sent and the stage will remain unchanged.
+        Set <code>MAIL_SERVER</code>, <code>MAIL_PORT</code>, <code>MAIL_USERNAME</code>,
+        <code>MAIL_PASSWORD</code>, and <code>MAIL_DEFAULT_SENDER</code> in the app's <code>.env</code>,
+        then restart the server.
+      </div>
+      {% endif %}
+      <form method="post" action="{{ url_for('jobs.confirm_match_action', job_id=job.id, match_id=match.id) }}">
+        {{ csrf() }}
+        <input type="hidden" name="draft_id" value="{{ draft_id }}">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">To</label>
+          <div class="form-control-plaintext">{{ candidate.email }}</div>
+        </div>
+        {% if mail_sender %}
+        <div class="mb-3">
+          <label class="form-label fw-semibold">From</label>
+          <div class="form-control-plaintext">{{ mail_sender }}</div>
+        </div>
+        {% endif %}
+        <div class="mb-3">
+          <label for="subject" class="form-label fw-semibold">Subject</label>
+          <input class="form-control" id="subject" name="subject" value="{{ subject }}" maxlength="200" required>
+        </div>
+        <div class="mb-3">
+          <label for="body" class="form-label fw-semibold">Message</label>
+          <textarea class="form-control" id="body" name="body" rows="12" maxlength="20000" required>{{ body }}</textarea>
+        </div>
+        {% if mail_configured %}
+        <button class="btn btn-primary" type="submit"><i class="bi bi-send me-1"></i> Send email and update stage</button>
+        {% else %}
+        <button class="btn btn-primary" type="button" disabled><i class="bi bi-send me-1"></i> Send email and update stage</button>
+        {% endif %}
+        <a href="{{ url_for('jobs.detail', job_id=job.id) }}" class="btn btn-outline-secondary">Cancel</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

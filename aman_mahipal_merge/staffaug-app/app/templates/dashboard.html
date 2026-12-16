@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import score_badge %}
+{% from "_macros.html" import score_badge, kind_badge %}
 {% block content %}
 <div class="hero-card p-4 mb-4">
   <div class="position-relative" style="z-index:1">
@@ -9,6 +9,7 @@
     <div class="d-flex gap-2 flex-wrap">
       <a href="{{ url_for('jobs.new_job') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New JD &amp; search</a>
       <a href="{{ url_for('candidates.new_candidate') }}" class="btn btn-light"><i class="bi bi-file-earmark-person"></i> Add from resume</a>
+      <a href="{{ url_for('resume_converter.index') }}" class="btn btn-outline-light" style="--bs-btn-color:#fff;--bs-btn-border-color:rgba(255,255,255,.3);--bs-btn-hover-bg:rgba(255,255,255,.08);--bs-btn-hover-color:#fff;--bs-btn-hover-border-color:#fff"><i class="bi bi-file-earmark-arrow-up"></i> Resume Converter</a>
       <a href="{{ url_for('candidates.bulk') }}" class="btn btn-outline-light" style="--bs-btn-color:#fff;--bs-btn-border-color:rgba(255,255,255,.3);--bs-btn-hover-bg:rgba(255,255,255,.08);--bs-btn-hover-color:#fff;--bs-btn-hover-border-color:#fff"><i class="bi bi-cloud-arrow-up"></i> Bulk import</a>
     </div>
   </div>
@@ -17,11 +18,11 @@
 <div class="row g-3 mb-4">
   {% for label, value, icon, link in [
       ('Total candidates', stats.candidates, 'people', url_for('candidates.list_candidates')),
-      ('Internal database', stats.internal, 'database', url_for('candidates.list_candidates', source='internal')),
-      ('External sources', stats.external, 'globe2', url_for('candidates.list_candidates')),
+      ('Internal employees', stats.internal, 'building', url_for('candidates.list_candidates', kind='internal')),
+      ('On bench', stats.bench, 'hourglass-split', url_for('candidates.list_candidates', kind='bench')),
+      ('External candidates', stats.external, 'globe2', url_for('candidates.list_candidates', kind='external')),
       ('Open JDs', stats.open_jobs, 'briefcase', url_for('jobs.list_jobs', status='Open')),
-      ('JD matches', stats.matches, 'bullseye', url_for('jobs.list_jobs')),
-      ('Shortlisted', stats.shortlisted, 'star', url_for('jobs.list_jobs'))] %}
+      ('New applications', stats.new_applications, 'inboxes', url_for('applications.index', stage='Applied'))] %}
   <div class="col-6 col-md-4 col-xl-2">
     <a href="{{ link }}" class="card stat-card p-3 h-100 text-decoration-none">
       <div class="label"><i class="bi bi-{{ icon }}"></i> {{ label }}</div>
@@ -88,7 +89,7 @@
       {% for c in recent_candidates %}
         <li class="d-flex align-items-center gap-2 py-2 {{ 'border-bottom' if not loop.last }}">
           <span class="avatar" style="width:32px;height:32px;font-size:.75rem">{{ c.full_name[:1]|upper }}</span>
-          <div class="min-w-0 flex-grow-1"><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold text-decoration-none">{{ c.full_name }}</a>
+          <div class="min-w-0 flex-grow-1"><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold text-decoration-none">{{ c.full_name }}</a> {{ kind_badge(c, bench=False) }}
             <div class="small text-muted text-truncate">{{ c.current_title or '' }}</div></div>
         </li>
       {% else %}<li class="text-muted small">None yet.</li>{% endfor %}

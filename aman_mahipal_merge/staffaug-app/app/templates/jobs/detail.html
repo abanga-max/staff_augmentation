@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import skills, score_badge, csrf %}
+{% from "_macros.html" import skills, score_badge, csrf, kind_badge %}
 {% block title %}{{ job.title }}{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
@@ -75,6 +75,41 @@
   </div>
 </div>
 
+<div class="card p-3 mb-3 bench-card" id="bench">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h6 class="fw-bold mb-0"><i class="bi bi-building"></i> Internal bench <span class="text-muted fw-normal">({{ bench|length }} available{% if bench|length == 10 %}, best 10 shown{% endif %})</span></h6>
+    <a href="{{ url_for('candidates.list_candidates', kind='bench') }}" class="small">All bench employees</a>
+  </div>
+  <div class="small text-muted mb-2">Internal employees on the bench skip AI screening and interviews: assign one directly to fill this opening.</div>
+  {% if bench %}
+  <div class="table-responsive">
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Fit</th><th>Employee</th><th>Exp</th><th>Matched / missing skills</th><th></th></tr></thead>
+    <tbody>
+    {% for row in bench %}{% set c = row.candidate %}
+      <tr class="row-internal">
+        <td>{{ score_badge(row.score) }}</td>
+        <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a> {{ kind_badge(c) }}
+          <div class="small text-muted">{{ c.current_title or '' }}{% if c.location %} · {{ c.location }}{% endif %}</div></td>
+        <td>{{ ('%g' % c.total_experience) ~ ' y' if c.total_experience is not none else '—' }}</td>
+        <td style="max-width:320px">{{ skills(row.matched, 'ok') }}{{ skills(row.missing[:5], 'miss') }}</td>
+        <td class="text-end text-nowrap">
+          {% if job.status == 'Open' %}
+          <form method="post" action="{{ url_for('jobs.assign_internal', job_id=job.id, cand_id=c.id) }}"
+                onsubmit="return confirm('Assign {{ c.full_name|e }} to {{ job.title|e }}? They will be taken off the bench.');">{{ csrf() }}
+            <button class="btn btn-sm btn-success"><i class="bi bi-person-check"></i> Assign directly</button></form>
+          {% else %}<span class="small text-muted">JD is {{ job.status|lower }}</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="small text-muted">No internal employees are on the bench right now. Mark an internal candidate <b>On bench</b> from their profile to see them here.</div>
+  {% endif %}
+</div>
+
 <div class="card p-3">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div class="d-flex align-items-center gap-2">
@@ -89,16 +124,19 @@
         {% for s in stages %}<option {{ 'selected' if args.stage==s }}>{{ s }} ({{ stage_counts.get(s, 0) }})</option>{% endfor %}</select>
       <select name="source" class="form-select form-select-sm" style="width:auto"><option value="">All sources</option>
         {% for s in match_sources %}<option value="{{ s }}" {{ 'selected' if args.source==s }}>{{ source_label(s) }}</option>{% endfor %}</select>
+      <select name="kind" class="form-select form-select-sm" style="width:auto"><option value="">Internal &amp; external</option>
+        <option value="internal" {{ 'selected' if args.kind=='internal' }}>Internal only</option>
+        <option value="external" {{ 'selected' if args.kind=='external' }}>External only</option></select>
       <input name="min_score" type="number" min="0" max="100" class="form-control form-control-sm" style="width:110px" placeholder="Min score" value="{{ args.min_score or '' }}">
       <button class="btn btn-sm btn-dark">Filter</button>
     </form>
   </div>
   <div class="table-responsive">
   <table class="table table-hover mb-0">
-    <thead class="table-light"><tr><th>Score</th><th>Candidate</th><th>Exp</th><th>Location</th><th>Matched / missing skills</th><th>Source</th><th>Stage</th></tr></thead>
+    <thead class="table-light"><tr><th>Score</th><th>Candidate</th><th>Exp</th><th>Location</th><th>Matched / missing skills</th><th>Source</th><th>Stage</th><th>Actions</th></tr></thead>
     <tbody>
     {% for m in matches %}{% set c = m.candidate %}{% set b = m.breakdown_dict %}
-      <tr>
+      <tr class="{{ 'row-internal' if c.is_internal else 'row-external' }}">
         <td class="text-nowrap">
           {% set rule_title = 'Rule score ' ~ ('%.0f' % m.rule_score if m.rule_score is not none else '–') ~ ': required skills ' ~ b.required_skills ~ ' · preferred ' ~ b.preferred_skills ~ ' · experience ' ~ b.experience ~ ' · title ' ~ b.title ~ ' · location ' ~ b.location ~ ' · JD text ' ~ b.text %}
           <span title="{{ rule_title }}">{{ score_badge(m.score) }}</span>
@@ -107,7 +145,7 @@
             <div class="small text-muted" title="Keyword/rule-based score">rule {{ '%.0f' % m.rule_score if m.rule_score is not none else '–' }}</div>
           {% endif %}
         </td>
-        <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a>
+        <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a> {{ kind_badge(c) }}
           <div class="small text-muted">{{ c.current_title or '' }}{% if c.current_company %} @ {{ c.current_company }}{% endif %}</div>
           <div class="small">{% if c.email %}<i class="bi bi-envelope"></i> {{ c.email }} {% endif %}{% if c.linkedin_url or c.profile_url %}<a href="{{ c.linkedin_url or c.profile_url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> profile</a>{% endif %}</div>
           {% if m.ai_summary %}
@@ -119,7 +157,7 @@
               {% if m.ai_question_list %}<div class="fw-semibold">Ask in screening</div><ol class="mb-0 ps-3">{% for x in m.ai_question_list %}<li>{{ x }}</li>{% endfor %}</ol>{% endif %}
             </details>
           </div>
-          {% elif ai_settings.ready %}
+          {% elif ai_settings.ready and not c.is_internal %}
           <form method="post" action="{{ url_for('jobs.ai_evaluate', job_id=job.id) }}" class="ai-form mt-1">{{ csrf() }}
             <input type="hidden" name="match_id" value="{{ m.id }}">
             <button class="btn btn-link btn-sm p-0"><span class="spinner-border spinner-border-sm d-none"></span><i class="bi bi-stars"></i> AI evaluate</button></form>
@@ -128,20 +166,50 @@
         <td class="small">{{ c.location or '—' }}</td>
         <td style="max-width:320px">{{ skills(m.matched_list, 'ok') }}{{ skills(m.missing_list, 'miss') }}</td>
         <td><span class="badge text-bg-light border">{{ source_label(c.source) }}</span></td>
+        <td><span class="badge text-bg-secondary">{{ m.stage }}</span></td>
         <td>
-          <form method="post" action="{{ url_for('jobs.update_match', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
-            <select name="stage" class="form-select form-select-sm" onchange="this.form.submit()">
-              {% for s in stages %}<option {{ 'selected' if m.stage==s }}>{{ s }}</option>{% endfor %}</select>
-          </form>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"
+                    aria-expanded="false">Quick actions</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li>
+                {% if c.resume_filename %}
+                <form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+                  <button class="dropdown-item" name="action" value="resume_converter"><i class="bi bi-file-earmark-arrow-up me-2"></i>Resume Converter</button>
+                </form>
+                {% else %}<span class="dropdown-item-text small text-muted">No saved resume to convert</span>{% endif %}
+              </li>
+              <li><hr class="dropdown-divider"></li>
+              {% if c.is_internal %}
+              {% if m.stage == 'Assigned' %}
+              <li><span class="dropdown-item-text small text-muted"><i class="bi bi-check2-circle me-2"></i>Already assigned to this JD</span></li>
+              {% elif job.status == 'Open' %}
+              <li><form method="post" action="{{ url_for('jobs.assign_internal', job_id=job.id, cand_id=c.id) }}">{{ csrf() }}
+                <button class="dropdown-item"><i class="bi bi-person-check me-2"></i>Assign directly (internal)</button>
+              </form></li>
+              {% endif %}
+              <li><span class="dropdown-item-text small text-muted">Internal employees skip AI screening,<br>interviews and status emails.</span></li>
+              {% else %}
+              {% for action in quick_action_stages %}
+              <li><form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+                <button class="dropdown-item" name="action" value="{{ action }}"><i class="bi bi-envelope me-2"></i>{{ action }} · preview email</button>
+              </form></li>
+              {% endfor %}
+              <li><form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+                <button class="dropdown-item" name="action" value="interview"><i class="bi bi-camera-video me-2"></i>Interview · create link &amp; preview email</button>
+              </form></li>
+              {% endif %}
+            </ul>
+          </div>
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="text-center text-muted py-4">No matches yet. Click <b>Run search &amp; score</b>.</td></tr>
+      <tr><td colspan="8" class="text-center text-muted py-4">No matches yet. Click <b>Run search &amp; score</b>.</td></tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  <div class="small text-muted mt-2">Rows marked <span class="badge ai-badge"><i class="bi bi-stars"></i> AI</span> are scored by Claude reading the full profile against the JD (85+ strong, 70–84 good, 45–69 partial). <b>*</b> means the JD or profile changed since, so re-evaluate. Other rows use the rule-based score: required skills 45 (55 if no preferred skills), preferred 10, experience 15, title 10, location 5, JD text 15. Hover a score for the breakdown. AI scores help you prioritise. They are not a hiring decision, so a recruiter should review every candidate.</div>
+  <div class="small text-muted mt-2">Rows marked <span class="badge ai-badge"><i class="bi bi-stars"></i> AI</span> are scored by Claude reading the full profile against the JD (85+ strong, 70–84 good, 45–69 partial). <b>*</b> means the JD or profile changed since, so re-evaluate. Other rows use the rule-based score: required skills 45 (55 if no preferred skills), preferred 10, experience 15, title 10, location 5, JD text 15. Hover a score for the breakdown. Internal employees are never AI-screened or interviewed: assign them directly. AI scores help you prioritise. They are not a hiring decision, so a recruiter should review every candidate.</div>
 </div>
 
 {% if job.search_runs %}

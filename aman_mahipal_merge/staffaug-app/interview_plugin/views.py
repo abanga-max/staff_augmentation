@@ -2,7 +2,7 @@
 import json
 
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
-from flask_login import login_required
+from flask_login import current_user, login_required
 
 from . import client
 from .client import AgentError
@@ -102,6 +102,27 @@ def builder(job_id):
 @bp.route("/report/<int:interview_id>")
 def report(interview_id):
     job_id = request.args.get("job", type=int)
+    if current_user.role == "manager":
+        if not job_id:
+            abort(404)
+        job = _job_or_404(job_id)
+        _, _, MatchResult = _his()
+        allowed_emails = {
+            (match.candidate.email or "").strip().lower()
+            for match in MatchResult.query.filter_by(job_id=job.id).all()
+            if match.candidate.email
+        }
+        try:
+            attempts = client.results(job)
+        except AgentError as exc:
+            flash(f"Interview agent: {exc}", "warning")
+            return redirect(url_for("manager.feedback"))
+        if not any(
+            attempt.get("interview_id") == interview_id
+            and (attempt.get("candidate_email") or "").strip().lower() in allowed_emails
+            for attempt in attempts
+        ):
+            abort(404)
     try:
         iv = client.interview(interview_id)
     except AgentError as exc:
@@ -112,6 +133,7 @@ def report(interview_id):
     job = _job_or_404(job_id) if job_id else None
     rep = iv.get("report") if isinstance(iv.get("report"), dict) else None
     return render_template("interview_plugin/report.html", iv=iv, rep=rep, job=job,
+                           is_manager=current_user.role == "manager",
                            agent_url=current_app.config["INTERVIEW_AGENT_URL"])
 
 
@@ -217,6 +239,10 @@ def invite(job_id, match_id):
     m = db.get_or_404(MatchResult, match_id)
     if m.job_id != job_id:
         abort(404)
+    if getattr(m.candidate, "is_internal", False):
+        flash(f"{m.candidate.full_name} is an internal employee and doesn't need an interview. "
+              "Assign them directly from the JD page.", "info")
+        return _back(job_id, "#candidates")
     if not m.candidate.email:
         flash(f"{m.candidate.full_name} has no email address. Add one to their profile first.", "warning")
         return _back(job_id, "#candidates")
