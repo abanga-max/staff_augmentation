@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Job descriptions{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h3 class="page-title mb-0">Job descriptions</h3>
+  <a href="{{ url_for('jobs.new_job') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New JD</a>
+</div>
+<div class="mb-3 filter-chips d-flex flex-wrap gap-1">
+  <a href="{{ url_for('jobs.list_jobs') }}" class="btn btn-sm {{ 'btn-dark' if not status else 'btn-outline-dark' }}">All</a>
+  {% for s in statuses %}<a href="{{ url_for('jobs.list_jobs', status=s) }}" class="btn btn-sm {{ 'btn-dark' if status==s else 'btn-outline-dark' }}">{{ s }}</a> {% endfor %}
+</div>
+<div class="card">
+  <div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead class="table-light"><tr><th>Title</th><th>Company</th><th>Department</th><th>Location</th><th>Experience</th><th>Status</th><th class="text-end">Matches</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for j in jobs %}
+      <tr>
+        <td><a href="{{ url_for('jobs.detail', job_id=j.id) }}" class="fw-semibold">{{ j.title }}</a></td>
+        <td>{{ j.company_name or '—' }}</td><td>{{ j.department or '—' }}</td><td>{{ j.location or '—' }}</td>
+        <td>{% if j.min_experience is not none or j.max_experience is not none %}{{ '%g' % (j.min_experience or 0) }}–{{ ('%g' % j.max_experience) if j.max_experience is not none else '+' }} y{% else %}—{% endif %}</td>
+        <td><span class="badge text-bg-{{ 'success' if j.status=='Open' else ('warning' if j.status=='On Hold' else 'secondary') }}">{{ j.status }}</span></td>
+        <td class="text-end">{{ counts.get(j.id, 0) }}</td>
+        <td class="small">{{ j.created_at.strftime('%d %b %Y') }}{% if j.created_by %}<div class="text-muted">{{ j.created_by.full_name }}</div>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="8"><div class="empty-state"><i class="bi bi-briefcase"></i><div class="fw-semibold text-dark">No job descriptions yet</div><div class="small mb-2">Create a JD to start finding candidates.</div><a href="{{ url_for('jobs.new_job') }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> New JD</a></div></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

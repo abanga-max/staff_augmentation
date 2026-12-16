@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Candidate sources{% endblock %}
+{% block content %}
+<h3 class="page-title mb-1">Candidate sources</h3>
+<p class="text-muted">Turn on external sources and add API keys. Enabled sources show up as options when a TA runs a JD search.
+  Profiles found there are saved to your database for later use.</p>
+
+<div class="alert alert-warning small">
+  <b>About Naukri, LinkedIn, Indeed and Dice:</b> none of them offers a public, self-serve API for searching candidates.
+  Access comes through enterprise contracts or ATS partner programs, and scraping them breaks their terms of use
+  (it also creates DPDP/GDPR risk). Until you have an official API, recruiters can export profiles or resumes from those portals
+  under your existing licence and load them with <a href="{{ url_for('candidates.bulk') }}">Bulk Import</a>. Each import is tagged with
+  the portal name and matched against every JD.
+</div>
+
+{% set labels = {'api': 'Live API connectors', 'search': 'Search-engine sourcing', 'partner': 'Job portals (contract / partnership required)', 'provider': 'Commercial data providers (paid API, can be integrated next)'} %}
+{% for cat in ['api', 'search', 'partner', 'provider'] if groups.get(cat) %}
+<h5 class="mt-4 mb-2 fw-bold">{{ labels[cat] }}</h5>
+<div class="row g-3">
+  {% for s in groups[cat] %}{% set cfg = configs.get(s.key) %}
+  <div class="col-lg-6" id="src-{{ s.key }}">
+    <div class="card p-3 h-100 source-card {{ '' if s.implemented else 'disabled-src' }}">
+      <div class="d-flex justify-content-between align-items-start">
+        <div><h6 class="fw-bold mb-0">{{ s.name }}</h6>
+          <a href="{{ s.website }}" target="_blank" rel="noopener" class="small">{{ s.website }}</a></div>
+        {% if not s.implemented %}<span class="badge text-bg-secondary">Not integrated</span>
+        {% elif s.is_ready(cfg) %}<span class="badge text-bg-success">Ready</span>
+        {% elif cfg and cfg.enabled %}<span class="badge text-bg-warning">Needs API key</span>
+        {% else %}<span class="badge text-bg-light border">Disabled</span>{% endif %}
+      </div>
+      <p class="small mt-2 mb-1">{{ s.description }}</p>
+      <p class="small text-muted mb-2"><i class="bi bi-info-circle"></i> {{ s.access_note }}</p>
+      {% if s.implemented %}
+      <form method="post" class="border-top pt-2">{{ csrf() }}
+        <input type="hidden" name="key" value="{{ s.key }}">
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" name="enabled" id="en-{{ s.key }}" {{ 'checked' if cfg and cfg.enabled }}>
+          <label class="form-check-label" for="en-{{ s.key }}">Enabled</label>
+        </div>
+        <div class="input-group input-group-sm mb-2">
+          <span class="input-group-text">API key{{ '' if s.requires_api_key else ' (optional)' }}</span>
+          <input type="password" name="api_key" class="form-control" autocomplete="off"
+                 placeholder="{{ '•••••••• saved (leave blank to keep)' if cfg and cfg.api_key else 'paste key' }}">
+        </div>
+        {% if cfg and cfg.api_key %}
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="clear_key" id="clr-{{ s.key }}">
+          <label class="form-check-label small" for="clr-{{ s.key }}">Remove saved key</label></div>
+        {% endif %}
+        {% if s.settings_hint %}
+        <input name="settings" class="form-control form-control-sm mb-2 font-monospace" placeholder='{{ s.settings_hint }}'
+               value="{{ cfg.settings if cfg and cfg.settings else '' }}">
+        {% endif %}
+        <button class="btn btn-sm btn-primary">Save</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

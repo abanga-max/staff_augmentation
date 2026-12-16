@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% from "_macros.html" import skills, score_badge, csrf %}
+{% block title %}{{ job.title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    <h3 class="page-title mb-0">{{ job.title }}</h3>
+    <div class="text-muted">{% if job.company_name %}<b>{{ job.company_name }}</b> · {% endif %}{{ job.department or '' }}{% if job.location %} · {{ job.location }}{% endif %}{% if job.employment_type %} · {{ job.employment_type }}{% endif %}
+      {% if job.min_experience is not none or job.max_experience is not none %} · {{ '%g' % (job.min_experience or 0) }}–{{ ('%g' % job.max_experience) if job.max_experience is not none else '+' }} yrs{% endif %}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('jobs.post', job_id=job.id) }}" class="btn btn-sm btn-primary"><i class="bi bi-megaphone"></i> Post job{% set live = job.postings|selectattr('status', 'equalto', 'Posted')|list|length + (1 if job.is_public else 0) %}{% if live %} <span class="badge text-bg-light">{{ live }} live</span>{% endif %}</a>
+    <a href="{{ url_for('jobs.edit', job_id=job.id) }}" class="btn btn-sm btn-outline-primary">Edit JD</a>
+    <a href="{{ url_for('jobs.export', job_id=job.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i> Export matches</a>
+    {% if current_user.is_admin %}
+    <form method="post" action="{{ url_for('jobs.delete', job_id=job.id) }}" onsubmit="return confirm('Delete this JD and its match list? Candidates are kept.');">{{ csrf() }}
+      <button class="btn btn-sm btn-outline-danger">Delete</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="card p-3 h-100">
+      <h6 class="fw-bold">Skills used for matching</h6>
+      <div class="mb-1"><span class="small text-muted me-1">Required:</span>{{ skills(req) or '—' }}</div>
+      <div class="mb-2"><span class="small text-muted me-1">Preferred:</span>{{ skills(pref) or '—' }}</div>
+      <details><summary class="small">Show full JD</summary>
+        <div class="small mt-2" style="white-space:pre-line">{{ job.description }}</div></details>
+      <div class="border-top mt-3 pt-2">
+        {% if ai_settings.ready %}
+        <form method="post" action="{{ url_for('jobs.ai_analyze', job_id=job.id) }}" class="d-inline ai-form">{{ csrf() }}
+          <button class="btn btn-sm btn-outline-primary"><span class="spinner-border spinner-border-sm d-none"></span>
+            <i class="bi bi-stars"></i> {{ 'Re-analyse' if analysis else 'Analyse JD with AI' }}</button></form>
+        {% else %}
+        <span class="small text-muted"><i class="bi bi-stars"></i> AI matching is off.{% if current_user.is_admin %} <a href="{{ url_for('admin.ai_settings') }}">Set it up</a>{% endif %}</span>
+        {% endif %}
+      </div>
+      {% if analysis %}
+      <div class="ai-box mt-2 p-2">
+        <div class="d-flex justify-content-between align-items-start">
+          <div class="small fw-semibold"><i class="bi bi-stars"></i> AI analysis <span class="text-muted fw-normal">· {{ analysis.seniority }}{% if job.ai_analyzed_at %} · {{ job.ai_analyzed_at.strftime('%d %b %H:%M') }} UTC{% endif %}</span></div>
+          <form method="post" action="{{ url_for('jobs.ai_apply', job_id=job.id) }}">{{ csrf() }}
+            <button class="btn btn-sm btn-primary py-0" title="Replace required/preferred skills and experience with the AI suggestion">Apply to JD</button></form>
+        </div>
+        <div class="small mt-1">{{ analysis.role_summary }}</div>
+        <div class="small mt-1"><span class="text-muted">Must-have:</span> {{ skills(analysis.required_skills) }}</div>
+        {% if analysis.preferred_skills %}<div class="small"><span class="text-muted">Nice-to-have:</span> {{ skills(analysis.preferred_skills) }}</div>{% endif %}
+        <div class="small"><span class="text-muted">Experience:</span>
+          {{ analysis.min_experience if analysis.min_experience is not none else '?' }}–{{ analysis.max_experience if analysis.max_experience is not none else '?' }} yrs</div>
+        <div class="small"><span class="text-muted">Similar titles:</span> {{ analysis.title_variants|join(', ') }}</div>
+        <div class="small"><span class="text-muted">Search keywords:</span> {{ analysis.search_keywords|join(', ') }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <form method="post" action="{{ url_for('jobs.search', job_id=job.id) }}" class="card p-3 h-100" id="searchForm">{{ csrf() }}
+      <h6 class="fw-bold"><i class="bi bi-search"></i> Find candidates</h6>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="internal" id="s-internal" checked>
+        <label class="form-check-label" for="s-internal">Our database <span class="text-muted small">(internal and previously sourced)</span></label></div>
+      {% for conn, cfg in ready %}
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="sources" value="{{ conn.key }}" id="s-{{ conn.key }}" checked>
+        <label class="form-check-label" for="s-{{ conn.key }}">{{ conn.name }}</label></div>
+      {% endfor %}
+      {% if ready|length == 0 %}<div class="small text-muted mt-1">No external sources are enabled.{% if current_user.is_admin %} <a href="{{ url_for('admin.sources') }}">Configure sources</a>{% else %} Ask an admin to configure them.{% endif %}</div>{% endif %}
+      {% if ai_settings.ready %}
+      <div class="form-check mt-2 pt-2 border-top"><input class="form-check-input" type="checkbox" name="use_ai" id="s-ai" checked>
+        <label class="form-check-label" for="s-ai"><i class="bi bi-stars"></i> AI-evaluate the top {{ ai_settings.top_n }}
+          <span class="text-muted small">(only new or changed candidates are sent again)</span></label></div>
+      {% endif %}
+      <button class="btn btn-primary mt-3" id="searchBtn"><span class="spinner-border spinner-border-sm d-none" id="spin"></span> Run search &amp; score</button>
+      {% if job.search_runs %}<div class="small text-muted mt-2">Last run: {{ job.search_runs[0].created_at.strftime('%d %b %Y %H:%M') }} UTC by {{ job.search_runs[0].user.full_name if job.search_runs[0].user else '—' }}</div>{% endif %}
+    </form>
+  </div>
+</div>
+
+<div class="card p-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div class="d-flex align-items-center gap-2">
+      <h6 class="fw-bold mb-0">Matched candidates <span class="text-muted fw-normal">({{ matches|length }})</span></h6>
+      {% if ai_settings.ready and matches %}
+      <form method="post" action="{{ url_for('jobs.ai_evaluate', job_id=job.id) }}" class="ai-form">{{ csrf() }}
+        <button class="btn btn-sm btn-outline-primary py-0"><span class="spinner-border spinner-border-sm d-none"></span><i class="bi bi-stars"></i> AI-evaluate top {{ ai_settings.top_n }}</button></form>
+      {% endif %}
+    </div>
+    <form class="d-flex gap-2 flex-wrap">
+      <select name="stage" class="form-select form-select-sm" style="width:auto"><option value="">All stages</option>
+        {% for s in stages %}<option {{ 'selected' if args.stage==s }}>{{ s }} ({{ stage_counts.get(s, 0) }})</option>{% endfor %}</select>
+      <select name="source" class="form-select form-select-sm" style="width:auto"><option value="">All sources</option>
+        {% for s in match_sources %}<option value="{{ s }}" {{ 'selected' if args.source==s }}>{{ source_label(s) }}</option>{% endfor %}</select>
+      <input name="min_score" type="number" min="0" max="100" class="form-control form-control-sm" style="width:110px" placeholder="Min score" value="{{ args.min_score or '' }}">
+      <button class="btn btn-sm btn-dark">Filter</button>
+    </form>
+  </div>
+  <div class="table-responsive">
+  <table class="table table-hover mb-0">
+    <thead class="table-light"><tr><th>Score</th><th>Candidate</th><th>Exp</th><th>Location</th><th>Matched / missing skills</th><th>Source</th><th>Stage</th></tr></thead>
+    <tbody>
+    {% for m in matches %}{% set c = m.candidate %}{% set b = m.breakdown_dict %}
+      <tr>
+        <td class="text-nowrap">
+          {% set rule_title = 'Rule score ' ~ ('%.0f' % m.rule_score if m.rule_score is not none else '–') ~ ': required skills ' ~ b.required_skills ~ ' · preferred ' ~ b.preferred_skills ~ ' · experience ' ~ b.experience ~ ' · title ' ~ b.title ~ ' · location ' ~ b.location ~ ' · JD text ' ~ b.text %}
+          <span title="{{ rule_title }}">{{ score_badge(m.score) }}</span>
+          {% if m.ai_score is not none %}
+            <div class="small mt-1"><span class="badge ai-badge" title="Scored by {{ m.ai_model }}{% if ai_is_stale(m, job) %} · JD or profile changed since, re-evaluate{% endif %}"><i class="bi bi-stars"></i> AI{% if ai_is_stale(m, job) %} *{% endif %}</span></div>
+            <div class="small text-muted" title="Keyword/rule-based score">rule {{ '%.0f' % m.rule_score if m.rule_score is not none else '–' }}</div>
+          {% endif %}
+        </td>
+        <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a>
+          <div class="small text-muted">{{ c.current_title or '' }}{% if c.current_company %} @ {{ c.current_company }}{% endif %}</div>
+          <div class="small">{% if c.email %}<i class="bi bi-envelope"></i> {{ c.email }} {% endif %}{% if c.linkedin_url or c.profile_url %}<a href="{{ c.linkedin_url or c.profile_url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> profile</a>{% endif %}</div>
+          {% if m.ai_summary %}
+          <div class="ai-box small mt-1 p-2">
+            <b>{{ m.ai_verdict }}.</b> {{ m.ai_summary }}
+            <details class="mt-1"><summary>Strengths, gaps &amp; screening questions</summary>
+              {% if m.ai_strength_list %}<div class="mt-1 text-success fw-semibold">Strengths</div><ul class="mb-1 ps-3">{% for x in m.ai_strength_list %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+              {% if m.ai_gap_list %}<div class="text-danger fw-semibold">Gaps / to verify</div><ul class="mb-1 ps-3">{% for x in m.ai_gap_list %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+              {% if m.ai_question_list %}<div class="fw-semibold">Ask in screening</div><ol class="mb-0 ps-3">{% for x in m.ai_question_list %}<li>{{ x }}</li>{% endfor %}</ol>{% endif %}
+            </details>
+          </div>
+          {% elif ai_settings.ready %}
+          <form method="post" action="{{ url_for('jobs.ai_evaluate', job_id=job.id) }}" class="ai-form mt-1">{{ csrf() }}
+            <input type="hidden" name="match_id" value="{{ m.id }}">
+            <button class="btn btn-link btn-sm p-0"><span class="spinner-border spinner-border-sm d-none"></span><i class="bi bi-stars"></i> AI evaluate</button></form>
+          {% endif %}</td>
+        <td>{{ ('%g' % c.total_experience) ~ ' y' if c.total_experience is not none else '—' }}</td>
+        <td class="small">{{ c.location or '—' }}</td>
+        <td style="max-width:320px">{{ skills(m.matched_list, 'ok') }}{{ skills(m.missing_list, 'miss') }}</td>
+        <td><span class="badge text-bg-light border">{{ source_label(c.source) }}</span></td>
+        <td>
+          <form method="post" action="{{ url_for('jobs.update_match', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+            <select name="stage" class="form-select form-select-sm" onchange="this.form.submit()">
+              {% for s in stages %}<option {{ 'selected' if m.stage==s }}>{{ s }}</option>{% endfor %}</select>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="text-center text-muted py-4">No matches yet. Click <b>Run search &amp; score</b>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="small text-muted mt-2">Rows marked <span class="badge ai-badge"><i class="bi bi-stars"></i> AI</span> are scored by Claude reading the full profile against the JD (85+ strong, 70–84 good, 45–69 partial). <b>*</b> means the JD or profile changed since, so re-evaluate. Other rows use the rule-based score: required skills 45 (55 if no preferred skills), preferred 10, experience 15, title 10, location 5, JD text 15. Hover a score for the breakdown. AI scores help you prioritise. They are not a hiring decision, so a recruiter should review every candidate.</div>
+</div>
+
+{% if job.search_runs %}
+<div class="card p-3 mt-3">
+  <h6 class="fw-bold">Search history</h6>
+  <table class="table table-sm mb-0">
+    <thead><tr><th>When (UTC)</th><th>By</th><th>Sources</th><th class="text-end">Fetched</th><th class="text-end">New saved</th><th class="text-end">Matched</th><th class="text-end">AI evaluated</th><th>Issues</th></tr></thead>
+    <tbody>{% for r in job.search_runs[:10] %}
+      <tr><td class="text-nowrap small">{{ r.created_at.strftime('%d %b %H:%M') }}</td><td>{{ r.user.full_name if r.user else '—' }}</td>
+        <td class="small">{{ r.sources }}</td><td class="text-end">{{ r.fetched }}</td><td class="text-end">{{ r.new_candidates }}</td><td class="text-end">{{ r.matched }}</td>
+        <td class="text-end small">{% if r.ai_evaluated %}{{ r.ai_evaluated }}<div class="text-muted">{{ '{:,}'.format(r.ai_input_tokens or 0) }} in / {{ '{:,}'.format(r.ai_output_tokens or 0) }} out tokens</div>{% else %}–{% endif %}</td>
+        <td class="small text-danger">{% for k, v in r.error_dict.items() %}{{ k }}: {{ v }}<br>{% endfor %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('searchForm').addEventListener('submit', () => {
+  document.getElementById('spin').classList.remove('d-none');
+  document.getElementById('searchBtn').setAttribute('disabled', 'disabled');
+});
+document.querySelectorAll('.ai-form').forEach(f => f.addEventListener('submit', () => {
+  const b = f.querySelector('button');
+  b.querySelector('.spinner-border')?.classList.remove('d-none');
+  setTimeout(() => b.setAttribute('disabled', 'disabled'), 0);
+}));
+</script>
+{% endblock %}
