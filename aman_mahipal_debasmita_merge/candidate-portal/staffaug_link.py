@@ -1,4 +1,4 @@
-"""Link from the candidate portal to the Staff Augmentation app (aman_mahipal_merge/staffaug-app).
+"""Link from the candidate portal to the Staff Augmentation app (aman_mahipal_debasmita_merge/staffaug-app).
 
 When STAFFAUG_URL and PORTAL_API_KEY are set in .env, the portal shows the app's open jobs, sends
 applications to it (so TA can score them and send the AI interview), and shows each application's

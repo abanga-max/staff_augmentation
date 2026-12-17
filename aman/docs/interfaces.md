@@ -1,6 +1,6 @@
 # Interfaces: Staff Augmentation app (Mahipal) ↔ AI Interview Agent (Aman)
 
-Status: **connected** in [`aman_mahipal_merge/`](../../aman_mahipal_merge/) (`staffaug-app/interview_plugin/`). Change this file in a pull request when we agree on something.
+Status: **connected** in [`aman_mahipal_debasmita_merge/`](../../aman_mahipal_debasmita_merge/) (`staffaug-app/interview_plugin/`). Change this file in a pull request when we agree on something.
 Field names are `snake_case`. Dates are ISO 8601 UTC (`2026-12-03T15:00:00Z`).
 
 Built in: [`aman/jd-interview-agent/`](../jd-interview-agent/)
@@ -23,7 +23,7 @@ Staff Augmentation app (staffaug-app)              AI Interview Agent (interview
 The JD's `jd_id` is `staffaug-<JD id in Mahipal's app>`. Seniority comes from the JD's minimum experience
 (<2 junior, <5 intermediate, <8 senior, <12 lead, otherwise principal; "intern" in the title → intern).
 
-Settings in `aman_mahipal_merge/staffaug-app/.env`: `INTERVIEW_AGENT_URL` (e.g. `http://localhost:8020`; empty = interviews off) and
+Settings in `aman_mahipal_debasmita_merge/staffaug-app/.env`: `INTERVIEW_AGENT_URL` (e.g. `http://localhost:8020`; empty = interviews off) and
 `INTERVIEW_AGENT_KEY` (same value as `INTEGRATION_KEY` in the agent's `.env`).
 
 ## 1. JD record (Intern 2 sends this)

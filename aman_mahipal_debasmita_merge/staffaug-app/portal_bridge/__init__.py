@@ -1,4 +1,4 @@
-"""Connects Debasmita's candidate portal (aman_mahipal_merge/candidate-portal) to this app.
+"""Connects Debasmita's candidate portal (aman_mahipal_debasmita_merge/candidate-portal) to this app.
 
 The portal is a separate website for candidates (register, profile, resume, jobs, apply, my applications).
 It talks to this app through a small API under /api/portal, protected by a shared key (PORTAL_API_KEY,

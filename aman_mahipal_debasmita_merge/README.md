@@ -54,7 +54,7 @@ You need Python 3.11 or newer. Open three terminals.
 
 **1. Interview agent**
 ```powershell
-cd aman_mahipal_merge\interview-agent
+cd aman_mahipal_debasmita_merge\interview-agent
 pip install -r requirements.txt
 copy .env.example .env      # add OPENAI_API_KEY (or set AI_MOCK=1 to try it without a key)
 python -m uvicorn app.main:app --port 8020
@@ -62,7 +62,7 @@ python -m uvicorn app.main:app --port 8020
 
 **2. Admin app**
 ```powershell
-cd aman_mahipal_merge\staffaug-app
+cd aman_mahipal_debasmita_merge\staffaug-app
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 copy .env.example .env      # set ADMIN_PASSWORD and PORTAL_API_KEY; mail settings are optional
@@ -71,7 +71,7 @@ copy .env.example .env      # set ADMIN_PASSWORD and PORTAL_API_KEY; mail settin
 
 **3. Candidate portal** (it can use the same `.venv`)
 ```powershell
-cd aman_mahipal_merge\candidate-portal
+cd aman_mahipal_debasmita_merge\candidate-portal
 ..\staffaug-app\.venv\Scripts\python.exe -m pip install -r requirements.txt
 copy .env.example .env      # PORTAL_API_KEY must be the same value as in staffaug-app\.env
 ..\staffaug-app\.venv\Scripts\python.exe app.py
@@ -100,14 +100,14 @@ All settings go in each folder's `.env` file. Start from `.env.example`; `.env` 
 ## Tests
 
 ```powershell
-cd aman_mahipal_merge\staffaug-app
+cd aman_mahipal_debasmita_merge\staffaug-app
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
 This covers the admin app, the interview plugin and the portal link. The portal tests run the candidate portal and the admin app together.
 
 ```powershell
-cd aman_mahipal_merge\interview-agent
+cd aman_mahipal_debasmita_merge\interview-agent
 python -m pytest -q
 ```
 
