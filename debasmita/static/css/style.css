@@ -8,3 +8,8 @@
 .auth-logo{display:block;width:120px;height:74px;object-fit:contain;margin:0 auto 10px}.auth-kicker{display:block;text-align:center;font-size:11px;letter-spacing:1.2px;font-weight:bold;color:#806000}.auth h1{text-align:center}.auth>p:not(.center){text-align:center}.auth form{margin-top:16px}.auth form label{display:block;font-size:13px;font-weight:bold;margin:10px 0 5px}.auth form input{width:100%;padding:10px 11px;border:1px solid #d9dde4;border-radius:7px;font:14px Arial}.auth form input:focus{outline:2px solid #ffe38a;border-color:#d2a000}.auth form .btn{width:100%;margin-top:13px}
 
 .auth .auth-kicker{text-align:center;margin:0 0 4px}.auth .center a{color:#765900;font-weight:bold}
+
+/* Internal/external login and application withdrawal */
+.auth select{width:100%;padding:10px 11px;border:1px solid #d9dde4;border-radius:7px;background:#fff;font:14px Arial}.auth select:focus{outline:2px solid #ffe38a;border-color:#d2a000}.row.app-row{grid-template-columns:1.25fr .85fr .8fr .75fr .65fr}.withdraw-button{border:1px solid #b42318;border-radius:7px;background:#fff;color:#b42318;padding:6px 9px;font-size:12px;font-weight:bold;cursor:pointer}.withdraw-button:hover{background:#fff0ef}.pill.withdrawn{background:#fce8e6;color:#a12820}@media(max-width:680px){.row.app-row{grid-template-columns:1.2fr .8fr .7fr}.row.app-row>:nth-child(2),.row.app-row>:nth-child(3){display:none}}
+
+.email-guidance{display:block;margin-top:-3px;color:var(--muted);font-size:12px}
