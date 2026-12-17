@@ -5,8 +5,8 @@ Adds Aman's interview builder to that app without changing its code:
   * an "AI screening interview" panel on each JD page,
   * the full builder per JD: seniority, generate, edit / reorder / remove, add a question by type,
     approve & go live, close / reopen, share link, send to matched candidates, scores and reports,
-  * the invitation email after "Send interview" (send it from the app if INTERVIEW_MAIL_* is set, or open it in
-    your email app / copy it), with a log of what was sent (its own table, interview_emails),
+  * the invitation email after "Send interview" (send it from the app if INTERVIEW_MAIL_* is set, or copy it
+    into your own email), with a log of what was sent (its own table, interview_emails),
   * an "Applications" page: every candidate x JD in the pipeline with their interview, score and invitation.
 
 The AI work and the candidate's camera interview stay in the AI Interview Agent (aman/jd-interview-agent).
@@ -28,9 +28,11 @@ from .views import bp
 __all__ = ["register"]
 
 _SETTINGS = ("INTERVIEW_AGENT_URL", "INTERVIEW_AGENT_KEY", "INTERVIEW_AGENT_ADMIN_TOKEN",
-             # Optional: send invitation emails from the app. Empty = recruiters copy / open in their email app.
+             # Optional: send invitation emails from the app. Empty = recruiters copy the message.
              "INTERVIEW_MAIL_SERVER", "INTERVIEW_MAIL_PORT", "INTERVIEW_MAIL_USERNAME", "INTERVIEW_MAIL_PASSWORD",
-             "INTERVIEW_MAIL_FROM", "INTERVIEW_MAIL_TLS")
+             "INTERVIEW_MAIL_FROM", "INTERVIEW_MAIL_TLS",
+             # Time zone that round times are entered in (for calendar files). Default America/Toronto.
+             "INTERVIEW_TIMEZONE")
 
 
 def register(app, inject: bool = True):

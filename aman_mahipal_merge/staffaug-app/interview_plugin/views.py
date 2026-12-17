@@ -329,10 +329,14 @@ def email(job_id, match_id):
             abort(400)
         if method == "sent":
             if not mailer.configured():
-                flash("Sending from the app isn't set up yet. Use Open in email app or Copy message.", "warning")
+                flash("Sending from the app isn't set up yet. Use Copy message and paste it into your own email.", "warning")
                 return redirect(request.full_path)
             try:
-                mailer.send(c.email, subject, body, reply_to=getattr(current_user, "email", None))
+                files = []
+                if rnd and rnd.scheduled_at:   # the "Add to calendar" file goes with every round invitation
+                    files.append((f"interview-round-{rnd.number}.ics",
+                                  mailer.round_ics(rnd, m.job.title, c.full_name), "text", "calendar"))
+                mailer.send(c.email, subject, body, reply_to=getattr(current_user, "email", None), attachments=files)
             except Exception as exc:   # SMTP problems: show them, don't log it as sent
                 flash(f"The email couldn't be sent: {exc}", "danger")
                 return redirect(request.full_path)
@@ -344,7 +348,7 @@ def email(job_id, match_id):
         what = f"round {rnd.number} invitation" if rnd else "invitation"
         _audit("interview_email", f"JD #{job_id} candidate #{c.id}: {what} {method}")
         if method != "sent":
-            return ("", 204)   # copy / email app happen in the browser; this only records it
+            return ("", 204)   # copying happens in the browser; this only records it
         flash(f"{what.capitalize()} emailed to {c.full_name} ({c.email}).", "success")
         return redirect(back)
 
@@ -446,6 +450,23 @@ def add_round(match_id):
                                 next=url_for("interviews.rounds", match_id=m.id)))
     flash(f"Round {r.number} scheduled for {r.scheduled_at.strftime('%a %d %b, %H:%M')}.", "success")
     return redirect(url_for("interviews.rounds", match_id=m.id))
+
+
+@bp.route("/rounds/round/<int:round_id>/calendar.ics")
+def round_calendar(round_id):
+    """Download the round's "Add to calendar" file (for the interviewer, or to attach by hand)."""
+    from . import mailer
+    from .models import InterviewRound
+    db, _, MatchResult = _his()
+    r = db.get_or_404(InterviewRound, round_id)
+    if r.kind == "ai" or not r.scheduled_at:
+        abort(404)
+    m = db.get_or_404(MatchResult, r.match_id)
+    ics = mailer.round_ics(r, m.job.title, m.candidate.full_name)
+    resp = current_app.response_class(ics, mimetype="text/calendar")
+    resp.headers["Content-Disposition"] = f'attachment; filename="interview-round-{r.number}.ics"'
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @bp.route("/rounds/round/<int:round_id>", methods=["POST"])

@@ -42,6 +42,9 @@ class TestConfig(Config):
     ADMIN_PASSWORD = "Admin12345"
     INTERVIEW_AGENT_URL = AGENT
     INTERVIEW_AGENT_KEY = "plugin-test-key"
+    # Never use the real mail settings from .env in tests (that would send real emails).
+    INTERVIEW_MAIL_SERVER = INTERVIEW_MAIL_PORT = INTERVIEW_MAIL_USERNAME = ""
+    INTERVIEW_MAIL_PASSWORD = INTERVIEW_MAIL_FROM = INTERVIEW_MAIL_TLS = ""
 
 
 from app import create_app  # noqa: E402
@@ -160,12 +163,12 @@ class PluginTest(unittest.TestCase):
         self.assertIn("Interview invitation", r)
         self.assertIn("Hi Priya,", r)
         self.assertIn("Screening interview: Principal Managing Partner", r)
-        self.assertIn("set up yet (it needs a company email account", r)   # no mail settings -> copy / email app
+        self.assertIn("set up yet (it needs a company email account", r)   # no mail settings -> copy
         email_url = f"/interviews/jobs/{jid}/email/{mid}"
         form = {"subject": "Screening interview", "body": f"Hi Priya,\n\n{link}"}
         self.assertEqual(c.post(email_url, data={**form, "method": "copied"}).status_code, 204)
         r = c.post(email_url, data={**form, "method": "sent"}, follow_redirects=True).get_data(as_text=True)
-        self.assertIn("Use Open in email app or Copy message", r)      # can't "send" without settings; not logged
+        self.assertIn("Use Copy message and paste it", r)      # can't "send" without settings; not logged
         from unittest import mock
         self.app.config.update(INTERVIEW_MAIL_SERVER="smtp.test", INTERVIEW_MAIL_FROM="ta@test.com")
         try:
@@ -206,7 +209,8 @@ class PluginTest(unittest.TestCase):
                                                           "action": "email"}, follow_redirects=True)
         page = r.get_data(as_text=True)
         self.assertIn("Round 2 invitation", page)
-        self.assertIn("Saturday 12 December at 14:00", page)
+        self.assertIn("Saturday 12 December at 14:00 EST, about 60 minutes", page)
+        self.assertIn("calendar.ics", page)
         self.assertIn("https://teams.example.com/abc", page)
         self.assertNotIn(f"{AGENT}/i/", page.split("<textarea")[1].split("</textarea>")[0])  # no AI link in it
         self.assertIn("Round 2 · Live interview", self.page(f"/interviews/rounds/{mid}"))
@@ -220,6 +224,34 @@ class PluginTest(unittest.TestCase):
         with self.app.app_context():
             r2, r3 = (InterviewRound.query.filter_by(match_id=mid, number=n).one().id for n in (2, 3))
             ai_round = InterviewRound.query.filter_by(match_id=mid, number=1).one().id
+        c.post(f"/interviews/rounds/round/{r2}", data={"status": "scheduled", "notes": "Strong on forecasting"})
+
+        # "Add to calendar" file: right time (14:00 Toronto = 19:00 UTC), link, no internal notes; none for the AI round.
+        r = c.get(f"/interviews/rounds/round/{r2}/calendar.ics")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.mimetype == "text/calendar")
+        ics = r.get_data(as_text=True)
+        for part in ("BEGIN:VEVENT", f"UID:interview-round-{r2}@staff-augmentation", "DTSTART:20261212T190000Z",
+                     "DTEND:20261212T200000Z", "LOCATION:https://teams.example.com/abc", "STATUS:CONFIRMED"):
+            self.assertIn(part, ics)
+        self.assertNotIn("forecasting", ics)
+        self.assertTrue(all(len(l.encode()) <= 75 for l in ics.split("\r\n")))
+        self.assertEqual(c.get(f"/interviews/rounds/round/{ai_round}/calendar.ics").status_code, 404)
+        self.assertIn("Add to calendar", self.page(f"/interviews/rounds/{mid}"))
+        # Sending the round invitation attaches the calendar file.
+        self.app.config.update(INTERVIEW_MAIL_SERVER="smtp.test", INTERVIEW_MAIL_FROM="ta@test.com")
+        try:
+            with mock.patch("smtplib.SMTP") as smtp:
+                c.post(f"/interviews/jobs/{jid}/email/{mid}?round={r2}",
+                       data={"method": "sent", "subject": "Interview round 2", "body": "See you then"})
+                sent = smtp.return_value.__enter__.return_value.send_message.call_args[0][0]
+        finally:
+            self.app.config.update(INTERVIEW_MAIL_SERVER="", INTERVIEW_MAIL_FROM="")
+        att = [p for p in sent.iter_attachments()]
+        self.assertEqual([a.get_filename() for a in att], ["interview-round-2.ics"])
+        self.assertIn("DTSTART:20261212T190000Z", att[0].get_content())
+        c.post(f"/interviews/rounds/round/{r2}", data={"status": "cancelled"})
+        self.assertIn("STATUS:CANCELLED", c.get(f"/interviews/rounds/round/{r2}/calendar.ics").get_data(as_text=True))
         c.post(f"/interviews/rounds/round/{r2}", data={"status": "passed", "notes": "Strong on forecasting"})
         c.post(f"/interviews/rounds/round/{r3}", data={"action": "delete"})
         c.post(f"/interviews/rounds/round/{ai_round}", data={"action": "delete"})   # the AI round can't be removed

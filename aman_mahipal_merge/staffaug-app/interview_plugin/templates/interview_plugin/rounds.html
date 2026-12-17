@@ -40,6 +40,9 @@
         {% elif r.kind != 'ai' and r.status == 'scheduled' %}
           <a href="{{ url_for('interviews.email', job_id=job.id, match_id=m.id, round=r.id, next=url_for('interviews.rounds', match_id=m.id)) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-envelope"></i> Email</a>
         {% endif %}
+        {% if r.kind != 'ai' and r.scheduled_at and r.status in ('scheduled', 'cancelled') %}
+          <a href="{{ url_for('interviews.round_calendar', round_id=r.id) }}" class="btn btn-sm btn-outline-secondary" title="Download a calendar file{{ ' that removes the event' if r.status == 'cancelled' }}"><i class="bi bi-calendar-plus"></i> {{ 'Calendar (cancel)' if r.status == 'cancelled' else 'Add to calendar' }}</a>
+        {% endif %}
         <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#res-{{ r.id }}">Record result</button>
       </div>
     </div>
