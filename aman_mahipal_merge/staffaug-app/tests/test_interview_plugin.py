@@ -188,7 +188,7 @@ class PluginTest(unittest.TestCase):
         self.assertIn("already has an interview", r)
         self.assertIn(link, r)
 
-        # Interview pipeline page: in the sidebar, lists the candidate with their interview and invitation.
+        # Interview Pipeline page: in the sidebar, lists the candidate with their interview and invitation.
         apps = self.page("/interviews/applications")
         self.assertIn('href="/interviews/applications"', apps)
         self.assertIn("Priya S", apps)

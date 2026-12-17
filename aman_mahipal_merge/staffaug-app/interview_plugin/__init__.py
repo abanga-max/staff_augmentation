@@ -1,13 +1,13 @@
 """AI Interview plug-in for the Staff Augmentation app (mahipal/).
 
 Adds Aman's interview builder to that app without changing its code:
-  * an "Interviews" link in the sidebar and an /interviews page listing every JD's interview,
+  * an "Interviews" menu in the sidebar (All Interviews, Interview Pipeline) and an /interviews page listing every JD's interview,
   * an "AI screening interview" panel on each JD page,
   * the full builder per JD: seniority, generate, edit / reorder / remove, add a question by type,
     approve & go live, close / reopen, share link, send to matched candidates, scores and reports,
   * the invitation email after "Send interview" (send it from the app if INTERVIEW_MAIL_* is set, or copy it
     into your own email), with a log of what was sent (its own table, interview_emails),
-  * an "Interview pipeline" page (URL /interviews/applications): every candidate x JD in the pipeline with their interview, score and invitation.
+  * an "Interview Pipeline" page (URL /interviews/applications): every candidate x JD in the pipeline with their interview, score and invitation.
 
 The AI work and the candidate's camera interview stay in the AI Interview Agent (aman/jd-interview-agent).
 
@@ -62,12 +62,20 @@ def _inject(response):
         return response
     html = response.get_data(as_text=True)
     on_apps = endpoint == "interviews.applications"
+    on_iv = endpoint.startswith("interviews.")
     apps_active = " active" if on_apps else ""
-    iv_active = " active" if endpoint.startswith("interviews.") and not on_apps else ""
-    links = (f'<li><a class="nav-link{apps_active}" href="/interviews/applications"><i class="bi bi-diagram-3"></i> '
-             f'Interview pipeline</a></li>\n        '
-             f'<li><a class="nav-link{iv_active}" href="/interviews/"><i class="bi bi-camera-video"></i> '
-             f'Interviews</a></li>')
+    iv_active = " active" if on_iv and not on_apps else ""
+    sub = ' style="padding-left:2.4rem;font-size:.92rem"'
+    # "Interviews" opens a small menu: All Interviews and the Interview Pipeline (open while on those pages).
+    links = (f'<li><a class="nav-link{" collapsed" if not on_iv else ""}" data-bs-toggle="collapse" href="#ivMenu" '
+             f'role="button" aria-expanded="{"true" if on_iv else "false"}" aria-controls="ivMenu">'
+             f'<i class="bi bi-camera-video"></i> Interviews <i class="bi bi-chevron-down ms-auto small"></i></a>\n'
+             f'          <ul class="nav flex-column gap-1 mt-1 collapse{" show" if on_iv else ""}" id="ivMenu">\n'
+             f'            <li><a class="nav-link{iv_active}"{sub} href="/interviews/"><i class="bi bi-list-ul"></i> '
+             f'All Interviews</a></li>\n'
+             f'            <li><a class="nav-link{apps_active}"{sub} href="/interviews/applications"><i class="bi bi-diagram-3"></i> '
+             f'Interview Pipeline</a></li>\n'
+             f'          </ul></li>')
     html, n = _NAV_AFTER.subn(lambda m: m.group(1) + "\n        " + links, html, count=1)
     if endpoint == "jobs.detail" and request.view_args and "job_id" in request.view_args:
         panel = _panel(request.view_args["job_id"])

@@ -69,6 +69,8 @@ def new_job():
         if not job.title or not job.description:
             flash("Title and job description are required.", "danger")
             return render_template("jobs/form.html", job=None, form=form, statuses=JobDescription.STATUSES)
+        if form.get("show_to_candidates") and job.status == "Open":   # live for candidates straight away
+            job.is_public, job.published_at = True, utcnow()
         db.session.add(job)
         db.session.flush()
         if job.company_name:  # pre-fill the next JD with the same company
@@ -362,6 +364,8 @@ def confirm_match_action(job_id, match_id):
         return _render_action_email_preview(job, match, stage, draft_id=draft_id, subject=subject, body=body)
 
     match.stage = stage
+    import portal_bridge   # the candidate also sees this email in the candidate portal
+    portal_bridge.save_message(match, subject, body)
     audit("candidate_stage_email", f"JD #{job.id} match #{match.id} -> {stage}; email sent", commit=False)
     db.session.commit()
     drafts.pop(draft_id, None)

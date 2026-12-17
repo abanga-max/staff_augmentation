@@ -92,6 +92,10 @@ def create_app(config_class=Config):
     import interview_plugin
     interview_plugin.register(app)
 
+    # Candidate portal (Debasmita): jobs, applying and application status for candidate-portal/.
+    import portal_bridge
+    portal_bridge.register(app)
+
     return app
 
 
