@@ -1,26 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Candidate Login | CIFL<script>
-  const loginEmail = document.getElementById("email");
-  const loginType = document.getElementById("account_type");
-  const internalDomains = {{ internal_email_domains|tojson }};
-  const personalDomains = {{ personal_email_domains|tojson }};
-  function suggestLoginType() {
-    const value = loginEmail.value.trim().toLowerCase();
-    const parts = value.split("@");
-    if (parts.length !== 2) return;
-    const domain = parts[1];
-    if (internalDomains.some(d => domain === d || domain.endsWith("." + d))) {
-      loginType.value = "Internal";
-    } else if (personalDomains.includes(domain)) {
-      loginType.value = "External";
-    }
-  }
-  loginEmail.addEventListener("input", suggestLoginType);
-  loginEmail.addEventListener("change", suggestLoginType);
-  // Apply the suggestion when the browser fills a saved email on page load.
-  suggestLoginType();
-</script>
-{% endblock %}
+{% block title %}Candidate Login | CIFL{% endblock %}
 {% block content %}
 <div class="auth">
   <img class="auth-logo" src="{{ url_for('static', filename='images/cifl-logo.png.png') }}" alt="CIFL Company Logo">
@@ -33,7 +12,8 @@
       <option value="">Choose Internal or External</option>
       <option value="Internal">Internal</option>
       <option value="External">External</option>
-    </select><small class="email-guidance">Internal uses your official CIFL email; External uses your personal email.</small>
+    </select>
+    <small class="email-guidance">Internal uses @cryptoinfoline.com or @vcloudify.com; External uses your personal email.</small>
     <label for="email">Email address</label>
     <input type="email" id="email" name="email" placeholder="Enter your registered email" autocomplete="email" required>
     <label for="password">Password</label>
@@ -43,4 +23,23 @@
   <p class="center"><a href="{{ url_for('forgot_password') }}">Forgot your password?</a></p>
   <p class="center">Don't have an account? <a href="{{ url_for('register') }}">Register here</a></p>
 </div>
+<script>
+  const loginEmail = document.getElementById("email");
+  const loginType = document.getElementById("account_type");
+  const internalDomains = {{ internal_email_domains|tojson }};
+  const personalDomains = {{ personal_email_domains|tojson }};
+  function suggestLoginType() {
+    const parts = loginEmail.value.trim().toLowerCase().split("@");
+    if (parts.length !== 2) return;
+    const domain = parts[1];
+    if (internalDomains.some(d => domain === d || domain.endsWith("." + d))) {
+      loginType.value = "Internal";
+    } else if (personalDomains.includes(domain)) {
+      loginType.value = "External";
+    }
+  }
+  loginEmail.addEventListener("input", suggestLoginType);
+  loginEmail.addEventListener("change", suggestLoginType);
+  suggestLoginType();
+</script>
 {% endblock %}

@@ -55,7 +55,7 @@ DEFAULT_PERSONAL_EMAIL_DOMAINS = {
 def configured_internal_email_domains():
     return {
         item.strip().casefold().lstrip("@").rstrip(".")
-        for item in os.getenv("INTERNAL_EMAIL_DOMAINS", "namecryptoinfoline.com").split(",")
+        for item in os.getenv("INTERNAL_EMAIL_DOMAINS", "cryptoinfoline.com,vcloudify.com").split(",")
         if item.strip()
     }
 
