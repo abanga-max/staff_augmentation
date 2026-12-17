@@ -158,6 +158,30 @@ class ResumeTest(unittest.TestCase):
             priya = Candidate.query.filter_by(email="priya.sharma.dev@example.com").one()
             self.assertEqual((priya.notice_period, priya.expected_ctc), ("30 days", "32 LPA"))
 
+    def test_bulk_resume_import_uses_ai_fields_when_enabled(self):
+        self._enable_ai()
+        answer = {"full_name": "", "email": "", "phone": "", "linkedin_url": "", "current_title": "Lead Workday Consultant",
+                  "current_company": "Infosys", "location": "Pune", "total_experience": 4.1,
+                  "skills": ["Workday Integrations"], "education": "MBA (HR), Symbiosis, 2020",
+                  "summary": "Workday consultant with HCM focus.", "notice_period": "", "current_ctc": "",
+                  "expected_ctc": ""}
+        with mock.patch.object(ai, "_call", return_value=(answer, {"input": 1, "output": 1})) as call:
+            response = self.c.post(
+                "/candidates/bulk",
+                data={"source": "naukri", "resumes": [(io.BytesIO(sample("rahul_menon.txt")), "rahul.txt")]},
+                content_type="multipart/form-data",
+                follow_redirects=True,
+            )
+
+        self.assertIn(b"1 added", response.data)
+        call.assert_called_once()
+        with self.app.app_context():
+            candidate = Candidate.query.filter_by(email="rahul.menon.demo@example.com").one()
+            self.assertEqual(candidate.source, "naukri")
+            self.assertEqual(candidate.current_title, "Lead Workday Consultant")
+            self.assertEqual(candidate.current_company, "Infosys")
+            self.assertIn("Workday Integrations", candidate.skill_list)
+
     # ---------------------------------------------------------------- AI reading
     def _enable_ai(self, scanned=False):
         with self.app.app_context():

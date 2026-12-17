@@ -18,12 +18,16 @@
   @media print{.noprint,.sidebar,nav{display:none!important}}
 </style>
 
-<div class="small text-muted mb-1 noprint"><a href="{{ url_for('interviews.index') }}">Interviews</a>
-  {% if job %}<i class="bi bi-chevron-right small"></i> <a href="{{ url_for('interviews.builder', job_id=job.id) }}#candidates">{{ job.title }}</a>{% endif %}</div>
+<div class="small text-muted mb-1 noprint">
+  {% if is_manager %}<a href="{{ url_for('manager.feedback') }}">Candidate feedback</a>
+  {% else %}<a href="{{ url_for('interviews.index') }}">Interviews</a>
+    {% if job %}<i class="bi bi-chevron-right small"></i> <a href="{{ url_for('interviews.builder', job_id=job.id) }}#candidates">{{ job.title }}</a>{% endif %}
+  {% endif %}
+</div>
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
   <div>
     <h3 class="page-title mb-0">{{ iv.candidate_name }}</h3>
-    <div class="text-muted">{{ iv.candidate_email }} · {{ iv.role_title }} · {{ (iv.seniority or '')|capitalize }} level · {{ iv.stage_label }}
+    <div class="text-muted">{% if not is_manager %}{{ iv.candidate_email }} · {% endif %}{{ iv.role_title }} · {{ (iv.seniority or '')|capitalize }} level · {{ iv.stage_label }}
       {% if iv.submitted_at %}· submitted {{ iv.submitted_at.replace('T', ' ')[:16] }}{% endif %}</div>
   </div>
   <div class="d-flex gap-2 noprint">
@@ -36,6 +40,7 @@
     </form>
     {% endif %}
     {% if rep %}<button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Print / PDF</button>{% endif %}
+    {% if not is_manager %}<a href="{{ agent_url }}/admin/report/{{ iv.id }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">Recordings &amp; full details <i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
   </div>
 </div>
 

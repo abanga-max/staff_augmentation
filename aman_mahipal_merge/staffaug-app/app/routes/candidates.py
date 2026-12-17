@@ -13,6 +13,7 @@ from werkzeug.utils import secure_filename
 
 from ..extensions import db
 from ..models import Candidate, MatchResult
+from ..services.candidate_classification import classify_candidate, is_internal_email
 from ..services import ai
 from ..services.resume_intake import read_resume
 from ..services.resume_parser import SUPPORTED_EXT, extract_text
@@ -107,6 +108,7 @@ def list_candidates():
     term = request.args.get("q", "").strip()
     source = request.args.get("source", "")
     status = request.args.get("status", "")
+    kind = request.args.get("kind", "")
     skill = request.args.get("skill", "").strip()
     min_exp = to_float(request.args.get("min_exp"))
     if term:
@@ -121,6 +123,12 @@ def list_candidates():
         q = q.filter_by(source=source)
     if status:
         q = q.filter_by(status=status)
+    if kind == "internal":
+        q = q.filter(Candidate.is_internal.is_(True))
+    elif kind == "bench":
+        q = q.filter(Candidate.is_internal.is_(True), Candidate.on_bench.is_(True))
+    elif kind == "external":
+        q = q.filter(Candidate.is_internal.isnot(True))
     if min_exp is not None:
         q = q.filter(Candidate.total_experience >= min_exp)
     page = request.args.get("page", 1, type=int)
@@ -139,6 +147,9 @@ def _apply_form(cand, form):
     cand.skills = ", ".join(normalize_list([s for s in form.get("skills", "").split(",") if s.strip()])) or None
     status = form.get("status", "New")
     cand.status = status if status in Candidate.STATUSES else "New"
+    cand.is_internal = bool(form.get("is_internal"))
+    classify_candidate(cand)  # company email domains are always internal
+    cand.on_bench = bool(cand.is_internal and form.get("on_bench"))
 
 
 def _merge_parsed(cand, parsed):
@@ -167,9 +178,11 @@ def _form_values(fields):
 
 
 def _render_form(cand, form, **extra):
+    domains = current_app.config.get("INTERNAL_EMAIL_DOMAINS", ())
     return render_template("candidates/form.html", cand=cand, form=form, sources=_source_choices(),
                            statuses=Candidate.STATUSES, accept=ACCEPT, formats=FORMATS_LABEL,
-                           ai_resume=_ai_resume_status(), **extra)
+                           ai_resume=_ai_resume_status(), internal_domains=domains,
+                           email_is_internal=is_internal_email(cand.email) if cand else False, **extra)
 
 
 def _ai_resume_status():
@@ -224,6 +237,7 @@ def new_candidate():
                 return _render_form(None, form)
             cand.resume_filename, cand.resume_text = stored, text
             _merge_parsed(cand, fields)
+            classify_candidate(cand)
             for n in notes:
                 flash(n, "info")
         if not cand.full_name:
@@ -246,8 +260,13 @@ def new_candidate():
 def detail(cand_id):
     cand = db.get_or_404(Candidate, cand_id)
     matches = MatchResult.query.filter_by(candidate_id=cand.id).order_by(MatchResult.score.desc()).all()
+    from ..services.cifl_resume_converter import SUPPORTED_EXTENSIONS
+    convertible = bool(cand.resume_filename and os.path.splitext(cand.resume_filename)[1].lower()
+                       in SUPPORTED_EXTENSIONS)
     return render_template("candidates/detail.html", cand=cand, matches=matches, source_label=source_label,
-                           statuses=Candidate.STATUSES)
+                           statuses=Candidate.STATUSES, convertible=convertible,
+                           converter_ready=bool(current_app.config.get("RESUME_CONVERTER_API_KEY")),
+                           email_is_internal=is_internal_email(cand.email))
 
 
 @bp.route("/<int:cand_id>/edit", methods=["GET", "POST"])
@@ -274,6 +293,7 @@ def edit(cand_id):
         if stored:
             cand.resume_filename, cand.resume_text = stored, text
             _merge_parsed(cand, fields)
+            classify_candidate(cand)
             flash("New resume attached; empty fields were filled from it.", "info")
             for n in notes:
                 flash(n, "info")
@@ -294,13 +314,31 @@ def set_status(cand_id):
     return redirect(request.referrer or url_for("candidates.detail", cand_id=cand.id))
 
 
+@bp.route("/<int:cand_id>/bench", methods=["POST"])
+def set_bench(cand_id):
+    """Put an internal employee on the bench (available to assign) or take them off it."""
+    cand = db.get_or_404(Candidate, cand_id)
+    if not cand.is_internal:
+        flash("Only internal employees can be put on the bench.", "warning")
+        return redirect(url_for("candidates.detail", cand_id=cand.id))
+    cand.on_bench = request.form.get("on_bench") == "1"
+    if cand.on_bench and cand.status == "Assigned":
+        cand.status = "New"  # released from their assignment
+    audit("candidate_bench", f"#{cand.id} {cand.full_name} {'on' if cand.on_bench else 'off'} bench")
+    flash(f"{cand.full_name} is {'now on the bench and can be assigned to openings' if cand.on_bench else 'no longer on the bench'}.",
+          "success")
+    return redirect(request.referrer or url_for("candidates.detail", cand_id=cand.id))
+
+
 @bp.route("/<int:cand_id>/delete", methods=["POST"])
 @admin_required
 def delete(cand_id):
     cand = db.get_or_404(Candidate, cand_id)
-    if cand.resume_filename:
+    for stored in (cand.resume_filename, cand.cifl_resume_filename):
+        if not stored:
+            continue
         try:
-            os.remove(os.path.join(current_app.config["UPLOAD_FOLDER"], cand.resume_filename))
+            os.remove(os.path.join(current_app.config["UPLOAD_FOLDER"], stored))
         except OSError:
             pass
     name = cand.full_name
@@ -318,6 +356,17 @@ def resume(cand_id):
     download_name = cand.resume_filename.split("_", 1)[-1]
     return send_from_directory(current_app.config["UPLOAD_FOLDER"], cand.resume_filename,
                                as_attachment=True, download_name=download_name)
+
+
+@bp.route("/<int:cand_id>/cifl-resume")
+def cifl_resume(cand_id):
+    """Download the CIFL-format profile saved for this candidate by Resume Converter."""
+    cand = db.get_or_404(Candidate, cand_id)
+    if not cand.cifl_resume_filename:
+        abort(404)
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", cand.full_name).strip("_") or "candidate"
+    return send_from_directory(current_app.config["UPLOAD_FOLDER"], cand.cifl_resume_filename,
+                               as_attachment=True, download_name=f"{safe}-CIFL-profile.docx")
 
 
 @bp.route("/bulk", methods=["GET", "POST"])
@@ -452,7 +501,7 @@ def csv_template():
 def export_csv():
     buf = io.StringIO()
     w = csv.writer(buf)
-    cols = ["id", "source", "status"] + CSV_COLUMNS + ["profile_url", "created_at"]
+    cols = ["id", "source", "is_internal", "on_bench", "status"] + CSV_COLUMNS + ["profile_url", "created_at"]
     w.writerow(cols)
     for c in Candidate.query.order_by(Candidate.id).all():
         w.writerow([getattr(c, col) if getattr(c, col) is not None else "" for col in cols])

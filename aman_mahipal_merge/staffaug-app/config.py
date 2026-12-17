@@ -35,6 +35,20 @@ class Config:
     SESSION_COOKIE_SAMESITE = "Lax"
     # Public address of this app (e.g. https://jobs.yourcompany.com). Used in careers-page links you share.
     PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    RESUME_CONVERTER_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+    INTERNAL_EMAIL_DOMAINS = tuple(
+        domain.strip().lower().lstrip("@.") for domain in
+        os.environ.get("INTERNAL_EMAIL_DOMAINS", "cryptoinfoline.com,vcloudify.com").split(",")
+        if domain.strip()
+    )
+    MAIL_SERVER = os.environ.get("MAIL_SERVER", "")
+    MAIL_PORT = int(os.environ.get("MAIL_PORT", 587))
+    MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
+    MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
+    MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER") or MAIL_USERNAME
+    MAIL_USE_TLS = os.environ.get("MAIL_USE_TLS", "true").strip().lower() in {"1", "true", "yes", "on"}
+    MAIL_USE_SSL = os.environ.get("MAIL_USE_SSL", "false").strip().lower() in {"1", "true", "yes", "on"}
+    MAIL_TIMEOUT = int(os.environ.get("MAIL_TIMEOUT", 20))
     # Matching
     MIN_MATCH_SCORE = int(os.environ.get("MIN_MATCH_SCORE", 30))
     EXTERNAL_RESULTS_PER_SOURCE = int(os.environ.get("EXTERNAL_RESULTS_PER_SOURCE", 10))

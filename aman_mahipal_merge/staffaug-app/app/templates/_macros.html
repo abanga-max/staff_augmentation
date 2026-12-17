@@ -20,3 +20,9 @@
 </ul></nav>
 {% endif %}
 {%- endmacro %}
+
+{# Internal (our employee) vs external candidate, plus the bench flag for internal employees. #}
+{% macro kind_badge(c, bench=True) -%}
+{% if c.is_internal %}<span class="badge kind-badge kind-internal" title="Internal employee"><i class="bi bi-building"></i> Internal</span>{% if bench and c.on_bench %} <span class="badge kind-badge kind-bench" title="Available for assignment"><i class="bi bi-hourglass-split"></i> On bench</span>{% endif %}
+{%- else %}<span class="badge kind-badge kind-external" title="External candidate"><i class="bi bi-globe2"></i> External</span>{% endif %}
+{%- endmacro %}

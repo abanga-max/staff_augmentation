@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
-{% block title %}Applications{% endblock %}
+{% block title %}Interview pipeline{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
   <div>
-    <h3 class="page-title mb-0">Applications</h3>
+    <h3 class="page-title mb-0">Interview pipeline</h3>
     <div class="text-muted">Every candidate in a job's pipeline, from the careers page or a candidate search, with their interview.</div>
   </div>
 </div>
@@ -74,7 +74,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="text-center text-muted py-4">No applications{% if stage or q or job_filter %} match these filters{% endif %}. Candidates appear here when they apply on the careers page or are added to a job by a candidate search.</td></tr>
+      <tr><td colspan="7" class="text-center text-muted py-4">No candidates in the pipeline{% if stage or q or job_filter %} match these filters{% endif %}. Candidates appear here when they apply on the careers page or are added to a job by a candidate search.</td></tr>
     {% endfor %}
     </tbody>
   </table>

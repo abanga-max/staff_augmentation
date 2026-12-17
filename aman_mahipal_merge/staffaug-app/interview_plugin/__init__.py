@@ -7,7 +7,7 @@ Adds Aman's interview builder to that app without changing its code:
     approve & go live, close / reopen, share link, send to matched candidates, scores and reports,
   * the invitation email after "Send interview" (send it from the app if INTERVIEW_MAIL_* is set, or copy it
     into your own email), with a log of what was sent (its own table, interview_emails),
-  * an "Applications" page: every candidate x JD in the pipeline with their interview, score and invitation.
+  * an "Interview pipeline" page (URL /interviews/applications): every candidate x JD in the pipeline with their interview, score and invitation.
 
 The AI work and the candidate's camera interview stay in the AI Interview Agent (aman/jd-interview-agent).
 
@@ -64,8 +64,8 @@ def _inject(response):
     on_apps = endpoint == "interviews.applications"
     apps_active = " active" if on_apps else ""
     iv_active = " active" if endpoint.startswith("interviews.") and not on_apps else ""
-    links = (f'<li><a class="nav-link{apps_active}" href="/interviews/applications"><i class="bi bi-inboxes"></i> '
-             f'Applications</a></li>\n        '
+    links = (f'<li><a class="nav-link{apps_active}" href="/interviews/applications"><i class="bi bi-diagram-3"></i> '
+             f'Interview pipeline</a></li>\n        '
              f'<li><a class="nav-link{iv_active}" href="/interviews/"><i class="bi bi-camera-video"></i> '
              f'Interviews</a></li>')
     html, n = _NAV_AFTER.subn(lambda m: m.group(1) + "\n        " + links, html, count=1)

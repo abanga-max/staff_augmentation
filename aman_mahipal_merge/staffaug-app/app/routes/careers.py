@@ -159,6 +159,7 @@ def apply(job_id):
         db.session.add(m)
     elif m.stage == "Identified":
         m.stage = "Applied"
+    m.applied_at = utcnow()  # latest application date (re-applying moves it to the top of Applications)
     m.rule_score = res["score"]
     if m.ai_score is None:
         m.score = res["score"]

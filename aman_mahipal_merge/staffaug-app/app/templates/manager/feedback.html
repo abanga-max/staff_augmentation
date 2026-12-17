@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_macros.html" import kind_badge %}
+{% block title %}Candidate feedback{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <h3 class="page-title mb-1">Candidate feedback</h3>
+    <div class="text-muted">Read-only hiring status, selection stage and candidate assessments.</div>
+  </div>
+</div>
+
+{% if not interview_enabled %}
+<div class="alert alert-info py-2">Interview reports are unavailable because the interview service is not configured.</div>
+{% endif %}
+{% for error in interview_errors %}
+<div class="alert alert-warning py-2">Could not load interview results — {{ error }}</div>
+{% endfor %}
+
+<form method="get" class="card p-3 mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-6">
+      <label class="form-label small mb-1" for="candidate-search">Candidate name</label>
+      <input id="candidate-search" name="q" value="{{ request.args.get('q', '') }}" class="form-control" placeholder="Search candidates">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small mb-1" for="candidate-status">Hiring status</label>
+      <select id="candidate-status" name="status" class="form-select">
+        <option value="">All statuses</option>
+        {% for status in statuses %}<option value="{{ status }}" {{ 'selected' if request.args.get('status') == status }}>{{ status }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2"><button class="btn btn-dark w-100">Filter</button></div>
+  </div>
+</form>
+
+{% for candidate in candidates.items %}
+<section class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+    <h5 class="mb-0">{{ candidate.full_name }} <span class="fs-6 align-middle">{{ kind_badge(candidate) }}</span></h5>
+    <span class="badge text-bg-light border">{{ candidate.status }}</span>
+  </div>
+  {% if candidate.matches %}
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Job</th><th>Selection stage</th><th>Match score</th><th>AI feedback</th><th>Interview feedback</th></tr></thead>
+      <tbody>
+      {% for match in candidate.matches %}
+        {% set attempt = attempts_by_job_email.get((match.job_id, (candidate.email or '')|lower)) %}
+        <tr>
+          <td>{{ match.job.title if match.job else '—' }}</td>
+          <td>{{ match.stage }}</td>
+          <td>{{ '%.0f' % match.score }}</td>
+          <td>
+            {% if match.ai_summary %}
+              <b>{{ match.ai_verdict or 'Evaluated' }}.</b> {{ match.ai_summary }}
+              {% if match.ai_strength_list or match.ai_gap_list %}
+              <details class="small mt-1">
+                <summary>Strengths and areas to review</summary>
+                {% if match.ai_strength_list %}<div class="text-success mt-1">Strengths: {{ match.ai_strength_list|join('; ') }}</div>{% endif %}
+                {% if match.ai_gap_list %}<div class="text-danger mt-1">Areas to review: {{ match.ai_gap_list|join('; ') }}</div>{% endif %}
+              </details>
+              {% endif %}
+            {% else %}<span class="text-muted">No AI assessment</span>{% endif %}
+          </td>
+          <td>
+            {% if attempt %}
+              {{ attempt.stage_label or attempt.status }}
+              {% if attempt.overall_score is not none %}<span class="text-nowrap"> · {{ '%.1f' % attempt.overall_score }}/10</span>{% endif %}
+              {% if attempt.recommendation %}<div class="small text-muted">{{ attempt.recommendation|replace('_', ' ')|title }}</div>{% endif %}
+              {% if attempt.overall_score is not none %}
+              <a class="btn btn-sm btn-outline-primary mt-1" href="{{ url_for('interviews.report', interview_id=attempt.interview_id, job=match.job_id) }}">View report</a>
+              {% endif %}
+            {% else %}<span class="text-muted">No interview feedback</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="small text-muted">No job-specific selection or assessment feedback is recorded.</div>
+  {% endif %}
+</section>
+{% else %}
+<div class="card p-4 text-center text-muted">No candidates match these filters.</div>
+{% endfor %}
+
+{% if candidates.pages > 1 %}
+<nav aria-label="Candidate feedback pages">
+  <ul class="pagination justify-content-center">
+    {% for page in candidates.iter_pages() %}
+      {% if page %}
+      <li class="page-item {{ 'active' if page == candidates.page }}"><a class="page-link" href="{{ url_for('manager.feedback', page=page, q=request.args.get('q', ''), status=request.args.get('status', '')) }}">{{ page }}</a></li>
+      {% else %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+    {% endfor %}
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}

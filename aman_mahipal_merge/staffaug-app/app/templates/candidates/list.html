@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import skills, pager %}
+{% from "_macros.html" import skills, pager, kind_badge %}
 {% block title %}Candidates{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -13,7 +13,11 @@
 <form class="card p-3 mb-3">
   <div class="row g-2">
     <div class="col-md-3"><input name="q" class="form-control" placeholder="Name, email, title, company…" value="{{ args.q or '' }}"></div>
-    <div class="col-md-3"><input name="skill" class="form-control" placeholder="Skills (comma = all of)" value="{{ args.skill or '' }}"></div>
+    <div class="col-md-2"><input name="skill" class="form-control" placeholder="Skills (comma = all of)" value="{{ args.skill or '' }}"></div>
+    <div class="col-md-1"><select name="kind" class="form-select" title="Internal or external"><option value="">All types</option>
+      <option value="internal" {{ 'selected' if args.kind=='internal' }}>Internal</option>
+      <option value="bench" {{ 'selected' if args.kind=='bench' }}>On bench</option>
+      <option value="external" {{ 'selected' if args.kind=='external' }}>External</option></select></div>
     <div class="col-md-2"><select name="source" class="form-select"><option value="">All sources</option>
       {% for s in sources %}<option value="{{ s }}" {{ 'selected' if args.source==s }}>{{ source_label(s) }}</option>{% endfor %}</select></div>
     <div class="col-md-2"><select name="status" class="form-select"><option value="">All statuses</option>
@@ -25,12 +29,13 @@
 <div class="card">
   <div class="table-responsive">
   <table class="table table-hover mb-0">
-    <thead class="table-light"><tr><th>Name</th><th>Title / Company</th><th>Exp</th><th>Location</th><th>Skills</th><th>Source</th><th>Status</th></tr></thead>
+    <thead class="table-light"><tr><th>Name</th><th>Type</th><th>Title / Company</th><th>Exp</th><th>Location</th><th>Skills</th><th>Source</th><th>Status</th></tr></thead>
     <tbody>
     {% for c in pagination.items %}
-      <tr>
+      <tr class="{{ 'row-internal' if c.is_internal else 'row-external' }}">
         <td><a href="{{ url_for('candidates.detail', cand_id=c.id) }}" class="fw-semibold">{{ c.full_name }}</a>
           <div class="small text-muted">{{ c.email or '' }}</div></td>
+        <td class="text-nowrap">{{ kind_badge(c) }}</td>
         <td>{{ c.current_title or '—' }}<div class="small text-muted">{{ c.current_company or '' }}</div></td>
         <td>{{ ('%g' % c.total_experience) ~ ' y' if c.total_experience is not none else '—' }}</td>
         <td>{{ c.location or '—' }}</td>
@@ -39,7 +44,7 @@
         <td>{{ c.status }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="7"><div class="empty-state"><i class="bi bi-people"></i><div class="fw-semibold text-dark">No candidates found</div><div class="small mb-2">Try other filters, or add candidates from resumes.</div><a href="{{ url_for('candidates.new_candidate') }}" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-person"></i> Add from resume</a></div></td></tr>
+      <tr><td colspan="8"><div class="empty-state"><i class="bi bi-people"></i><div class="fw-semibold text-dark">No candidates found</div><div class="small mb-2">Try other filters, or add candidates from resumes.</div><a href="{{ url_for('candidates.new_candidate') }}" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-person"></i> Add from resume</a></div></td></tr>
     {% endfor %}
     </tbody>
   </table>

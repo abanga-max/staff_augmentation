@@ -18,18 +18,71 @@ copy .env.example .env        # optional: set ADMIN_PASSWORD, SECRET_KEY
 Open http://127.0.0.1:5000. On first start an admin account is created. If `ADMIN_PASSWORD` is not set in
 `.env`, a random password is printed in the console; change it after logging in.
 
+The dashboard and sidebar include **Resume Converter**. Set `OPENAI_API_KEY` in `.env` to enable it. Users
+must confirm before resume text is sent to OpenAI; uploaded files are processed temporarily and are not added
+to the candidate database. It accepts text-based PDF and DOCX files up to 20 MB.
+
+## Candidate pipeline and email
+
+Every candidate is labelled **Internal** (green, our employees) or **External** (blue, everyone else) on the
+candidate list and profile, JD match lists, Applications, the dashboard and the manager view. Candidates with an
+address on a domain in `INTERNAL_EMAIL_DOMAINS` are always internal; a recruiter can also tick **Internal
+employee** on any profile. The label is separate from the source (where the profile came from), which is kept.
+The default internal domains are `cryptoinfoline.com` and `vcloudify.com`.
+
+### Internal bench
+
+Internal employees who are free to take a new role are marked **On bench** (yellow label), from their profile
+or the candidate form. Each JD page shows an **Internal bench** panel listing bench employees by fit; **Assign
+directly** sets the JD stage to *Assigned*, the employee's status to *Assigned* and takes them off the bench.
+Internal employees are never AI-screened, never sent an interview and never sent stage emails; those actions
+are only offered for external candidates. Use **Put on bench** on the profile when an assignment ends.
+
+### Applications
+
+**Applications** in the sidebar lists everyone who applied through the careers page, with the job they applied
+for, newest first, filterable by job, stage and internal/external. The sidebar badge counts applications still
+at the *Applied* stage.
+
+When the AI interviews are on, the sidebar also has **Interview pipeline** (`/interviews/applications`): every
+candidate in any job's pipeline, from the careers page or a candidate search, with their interview, score,
+invitation and rounds.
+
+### CIFL resumes on candidate profiles
+
+From a candidate's profile (or the JD **Quick actions → Resume Converter**), a PDF or DOCX resume can be
+converted to the CIFL format and saved on the profile, replacing any earlier one. It can be downloaded from
+the profile and from Applications.
+JD search results are saved and deduplicated in the candidate database. Bulk resume parsing continues to use
+the AI-reading option configured under **Admin → AI Matching**, with the built-in parser as fallback.
+
+On a JD's match list, **Quick actions** can open the saved resume in Resume Converter, update a selected JD
+stage, or create an interview invitation (external candidates), or assign the candidate directly (internal). Stage and interview actions show an editable email preview. A
+successful email send updates that match's stage; cancelling or a delivery failure leaves the stage unchanged.
+Resume Converter does not email the candidate. Interview invitations require the interview service to be
+configured and running.
+
+Set `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_DEFAULT_SENDER` in `.env` to
+configure SMTP. Use `MAIL_USE_TLS=true` for STARTTLS, or `MAIL_USE_SSL=true` for implicit TLS (not both).
+Keep mail credentials private and restart the app after changing `.env`.
+
 Run the tests: `.\.venv\Scripts\python.exe -m unittest discover tests -v`
 
 ## Roles
 
-| Feature | TA | Admin |
-|---|---|---|
-| Dashboard, JDs, run candidate searches, pipeline stages | ✅ | ✅ |
-| Add / edit / bulk-import internal candidates, export CSV | ✅ | ✅ |
-| Delete candidates and JDs | ❌ | ✅ |
-| Create / edit / deactivate / delete TA and Admin accounts | ❌ | ✅ |
-| Configure candidate sources and API keys | ❌ | ✅ |
-| Audit log | ❌ | ✅ |
+| Feature | TA | Manager | Admin |
+|---|---|---|---|
+| Dashboard, JDs, run candidate searches, pipeline stages | ✅ | ❌ | ✅ |
+| Add / edit / bulk-import internal candidates, export CSV | ✅ | ❌ | ✅ |
+| Delete candidates and JDs | ❌ | ❌ | ✅ |
+| Create / edit / deactivate / delete user accounts | ❌ | ❌ | ✅ |
+| Configure candidate sources and API keys | ❌ | ❌ | ✅ |
+| Audit log | ❌ | ❌ | ✅ |
+| Candidate hiring status, selection stages, AI feedback and interview reports (read-only) | ✅ | ✅ | ✅ |
+
+Admins can also create **Manager** accounts. Managers can only view candidate hiring statuses, per-job
+selection stages, AI assessments and interview reports; they cannot view candidate profiles or contact
+details, edit pipeline data, or access administration.
 
 New modules: add a blueprint under `app/routes/` and protect admin-only routes with `@admin_required`.
 

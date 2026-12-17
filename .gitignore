@@ -7,6 +7,7 @@
 
 # Candidate data, recordings and databases
 data/
+instance/
 *.db
 *.sqlite
 *.sqlite3
@@ -29,3 +30,7 @@ node_modules/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Debasmita's standalone resume-converter checkout (own git repo, .env, real resumes).
+# Its code is vendored into aman_mahipal_merge/staffaug-app/app/services/cifl_resume_converter/.
+debasmita/resume-converter/
