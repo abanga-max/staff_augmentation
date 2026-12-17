@@ -19,7 +19,7 @@ def initialize_schema():
         if not cols:
             db.execute("CREATE TABLE candidates (id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, phone TEXT NOT NULL, skills TEXT DEFAULT '', experience TEXT DEFAULT '', password TEXT, password_hash TEXT, resume_filename TEXT, created_at TEXT)")
             cols = {r[1] for r in db.execute("PRAGMA table_info(candidates)")}
-        adds = {"skills":"TEXT DEFAULT ''", "experience":"TEXT DEFAULT ''", "password_hash":"TEXT", "resume_filename":"TEXT", "created_at":"TEXT"}
+        adds = {"skills":"TEXT DEFAULT ''", "experience":"TEXT DEFAULT ''", "password_hash":"TEXT", "resume_filename":"TEXT", "created_at":"TEXT", "account_type":"TEXT NOT NULL DEFAULT 'Unclassified'", "work_status":"TEXT NOT NULL DEFAULT 'Not Set'"}
         missing = {k:v for k,v in adds.items() if k not in cols}
         jobs_missing = not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone()
         apps_missing = not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='applications'").fetchone()

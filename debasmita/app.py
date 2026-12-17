@@ -43,6 +43,57 @@ def store_resume(upload):
 def split_skills(value):
     return [x.strip() for x in re.split(r"[,;|\n]+", value or "") if x.strip()]
 
+
+DEFAULT_PERSONAL_EMAIL_DOMAINS = {
+    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.in",
+    "outlook.com", "hotmail.com", "live.com", "icloud.com", "me.com",
+    "proton.me", "protonmail.com", "pm.me", "aol.com", "rediffmail.com",
+    "mail.com", "gmx.com", "yandex.com",
+}
+
+
+def configured_internal_email_domains():
+    return {
+        item.strip().casefold().lstrip("@").rstrip(".")
+        for item in os.getenv("INTERNAL_EMAIL_DOMAINS", "cryptoinfoline.com,vcloudify.com").split(",")
+        if item.strip()
+    }
+
+
+def configured_personal_email_domains():
+    return DEFAULT_PERSONAL_EMAIL_DOMAINS | {
+        item.strip().casefold().lstrip("@").rstrip(".")
+        for item in os.getenv("PERSONAL_EMAIL_DOMAINS", "").split(",")
+        if item.strip()
+    }
+
+
+def validate_account_email(email, account_type):
+    if email.count("@") != 1:
+        return False, "Enter a valid email address."
+    domain = email.rsplit("@", 1)[1].strip().casefold().rstrip(".")
+    if "." not in domain:
+        return False, "Enter a valid email address."
+
+    internal_domains = configured_internal_email_domains()
+    is_internal_email = any(
+        domain == allowed or domain.endswith("." + allowed)
+        for allowed in internal_domains
+    )
+    if account_type == "Internal":
+        if not internal_domains:
+            return False, "Internal login is not configured yet. The administrator must add CIFL's official email domain to INTERNAL_EMAIL_DOMAINS in .env."
+        if not is_internal_email:
+            return False, "This address is not on CIFL's official domain. Choose External for a personal email address."
+        return True, ""
+
+    if is_internal_email:
+        return False, "This is a CIFL official address. Choose Internal login."
+    personal_domains = configured_personal_email_domains()
+    if domain not in personal_domains:
+        return False, "External login requires a personal email provider address. Ask the portal administrator to allow your provider if needed."
+    return True, ""
+
 @app.route("/")
 def home():
     if session.get("candidate_id"):
@@ -56,10 +107,16 @@ def register():
     if request.method == "POST":
         name=request.form.get("full_name", "").strip(); email=request.form.get("email", "").strip().lower()
         phone=request.form.get("phone", "").strip(); password=request.form.get("password", "")
+        account_type=request.form.get("account_type", "").strip().title()
         resume=request.files.get("resume"); saved=None; db=get_db_connection()
         try:
             if not all([name,email,phone,password]) or "@" not in email:
                 flash("Enter your name, a valid email, phone, and password."); return redirect(url_for("register"))
+            if account_type not in {"Internal", "External"}:
+                flash("Choose Internal or External account type."); return redirect(url_for("register"))
+            email_ok, email_error = validate_account_email(email, account_type)
+            if not email_ok:
+                flash(email_error); return redirect(url_for("register"))
             if len(password)<8 or password != request.form.get("confirm_password", ""):
                 flash("Passwords must match and contain at least 8 characters."); return redirect(url_for("register"))
             if not resume or not resume.filename:
@@ -67,7 +124,7 @@ def register():
             if db.execute("SELECT id FROM candidates WHERE lower(trim(email))=?",(email,)).fetchone():
                 flash("This email is already registered. Please log in."); return redirect(url_for("login"))
             saved=store_resume(resume); hashed=generate_password_hash(password)
-            cur=db.execute("INSERT INTO candidates(full_name,email,phone,password,password_hash,resume_filename) VALUES(?,?,?,?,?,?)",(name,email,phone,hashed,hashed,saved))
+            cur=db.execute("INSERT INTO candidates(full_name,email,phone,password,password_hash,resume_filename,account_type,work_status) VALUES(?,?,?,?,?,?,?,?)",(name,email,phone,hashed,hashed,saved,account_type,"Not Set"))
             db.commit(); session.clear(); session["candidate_id"]=cur.lastrowid; session["candidate_name"]=name
             flash("Account created. Add your skills and experience to complete your profile.")
             return redirect(url_for("profile"))
@@ -88,11 +145,23 @@ def login():
     if session.get("candidate_id"): return redirect(url_for("dashboard"))
     if request.method == "POST":
         email=request.form.get("email", "").strip().lower(); password=request.form.get("password", "")
+        account_type=request.form.get("account_type", "").strip().title()
+        if account_type not in {"Internal", "External"}:
+            flash("Choose Internal or External login."); return redirect(url_for("login"))
+        email_ok, email_error = validate_account_email(email, account_type)
+        if not email_ok:
+            flash(email_error); return redirect(url_for("login"))
         db=get_db_connection()
         try:
-            row=db.execute("SELECT id,full_name,password_hash,password FROM candidates WHERE lower(trim(email))=?",(email,)).fetchone()
+            row=db.execute("SELECT id,full_name,password_hash,password,account_type FROM candidates WHERE lower(trim(email))=?",(email,)).fetchone()
             hashed=(row["password_hash"] or row["password"]) if row else None
             if row and hashed and check_password_hash(hashed,password):
+                stored_type=row["account_type"]
+                if stored_type in {"Internal", "External"} and stored_type != account_type:
+                    flash(f"This account is registered for {stored_type} login. Select {stored_type} and try again."); return redirect(url_for("login"))
+                if stored_type not in {"Internal", "External"}:
+                    db.execute("UPDATE candidates SET account_type=? WHERE id=?",(account_type,row["id"]))
+                    db.commit()
                 session.clear(); session["candidate_id"]=row["id"]; session["candidate_name"]=row["full_name"]
                 return redirect(url_for("dashboard"))
             flash("Invalid email or password."); return redirect(url_for("login"))
@@ -100,7 +169,12 @@ def login():
             app.logger.exception("Login failed"); flash("Login failed. Check the application database.")
             return redirect(url_for("login"))
         finally: db.close()
-    return render_template("login.html", active_page="login")
+    return render_template(
+        "login.html",
+        active_page="login",
+        internal_email_domains=sorted(configured_internal_email_domains()),
+        personal_email_domains=sorted(configured_personal_email_domains()),
+    )
 
 def send_reset_email(recipient, reset_url):
     host = os.getenv("SMTP_HOST")
@@ -226,7 +300,7 @@ def profile():
                 saved=new
             db.execute("UPDATE candidates SET full_name=?,phone=?,skills=?,experience=?,resume_filename=? WHERE id=?",(name,phone,request.form.get("skills", "").strip(),request.form.get("experience", "").strip(),saved,cid))
             db.commit(); session["candidate_name"]=name; flash("Profile updated."); return redirect(url_for("profile"))
-        row=db.execute("SELECT id,full_name,email,phone,skills,experience,resume_filename FROM candidates WHERE id=?",(cid,)).fetchone()
+        row=db.execute("SELECT id,full_name,email,phone,skills,experience,resume_filename,account_type,work_status FROM candidates WHERE id=?",(cid,)).fetchone()
         if not row: session.clear(); return redirect(url_for("login"))
         return render_template("profile.html",candidate=row,active_page="profile")
     except ValueError as e:
@@ -287,9 +361,33 @@ def matching():
 def applications():
     db=get_db_connection()
     try:
-        rows=db.execute("SELECT a.status,a.created_at,j.title,j.department,j.location FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.candidate_id=? ORDER BY a.created_at DESC,a.id DESC",(session["candidate_id"],)).fetchall()
+        rows=db.execute("SELECT a.id,a.status,a.created_at,j.title,j.department,j.location FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.candidate_id=? ORDER BY a.created_at DESC,a.id DESC",(session["candidate_id"],)).fetchall()
         return render_template("applications.html",applications=rows,active_page="applications")
     finally: db.close()
+
+@app.route("/applications/<int:application_id>/withdraw", methods=["POST"])
+@login_required
+def withdraw_application(application_id):
+    db=get_db_connection()
+    try:
+        application=db.execute(
+            "SELECT status FROM applications WHERE id=? AND candidate_id=?",
+            (application_id,session["candidate_id"]),
+        ).fetchone()
+        if not application:
+            flash("Application not found.")
+        elif application["status"] == "Withdrawn":
+            flash("This application has already been withdrawn.")
+        else:
+            db.execute(
+                "UPDATE applications SET status='Withdrawn',updated_at=CURRENT_TIMESTAMP WHERE id=? AND candidate_id=?",
+                (application_id,session["candidate_id"]),
+            )
+            db.commit()
+            flash("Your application was withdrawn.")
+        return redirect(url_for("applications"))
+    finally:
+        db.close()
 
 @app.route("/logout")
 def logout():
