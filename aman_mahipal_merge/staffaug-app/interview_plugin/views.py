@@ -138,7 +138,6 @@ def report(interview_id):
     rep = iv.get("report") if isinstance(iv.get("report"), dict) else None
     return render_template("interview_plugin/report.html", iv=iv, rep=rep, job=job,
                            is_manager=current_user.role == "manager",
-                           agent_url=current_app.config["INTERVIEW_AGENT_URL"],
                            answered=sum(1 for q in iv.get("questions") or [] if q.get("answer")),
                            serious=SERIOUS_FLAGS)
 
