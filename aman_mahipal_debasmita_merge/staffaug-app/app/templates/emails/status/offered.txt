@@ -1,0 +1,12 @@
+Subject: Offer for {{ job_title }}
+
+Hello {{ first_name }},
+
+We're delighted to let you know that we would like to offer you the position of {{ job_title }}{% if company %} at {{ company }}{% endif %}.
+
+Our team will contact you shortly with the offer details and the documents to review. If you have any questions in the meantime, reply to this email.
+
+Congratulations, and we hope to welcome you on board.
+
+Regards,
+{{ sender_name }}

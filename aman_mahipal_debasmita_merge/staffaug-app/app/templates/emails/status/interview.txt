@@ -1,0 +1,15 @@
+Subject: Interview invitation: {{ job_title }}
+
+Hello {{ first_name }},
+
+We'd like you to take the next step for {{ job_title }}{% if company %} at {{ company }}{% endif %} with an online interview.
+
+Your personal interview link:
+{{ interview_link }}
+
+You can take the interview at a time that suits you. Please use a quiet place, a working camera and microphone, and a stable internet connection. The link is for you only, so please don't share it.
+
+If you have any trouble with the link, reply to this email.
+
+Regards,
+{{ sender_name }}

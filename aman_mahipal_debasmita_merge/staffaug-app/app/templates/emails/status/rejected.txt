@@ -1,0 +1,12 @@
+Subject: Your application for {{ job_title }}
+
+Hello {{ first_name }},
+
+Thank you for your interest in {{ job_title }}{% if company %} at {{ company }}{% endif %} and for the time you spent on your application.
+
+After careful review, we have decided not to move forward with your application for this role. This decision was not easy, and it isn't a reflection on your experience overall.
+
+We'll keep your profile on file and may contact you about future openings that match your skills. We wish you the very best in your job search.
+
+Regards,
+{{ sender_name }}
