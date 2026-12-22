@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import skills, score_badge, csrf, kind_badge %}
+{% from "_macros.html" import skills, score_badge, csrf, kind_badge, quick_actions with context %}
 {% block title %}{{ job.title }}{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
@@ -168,39 +168,7 @@
         <td><span class="badge text-bg-light border">{{ source_label(c.source) }}</span></td>
         <td><span class="badge text-bg-secondary">{{ m.stage }}</span></td>
         <td>
-          <div class="dropdown">
-            <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"
-                    aria-expanded="false">Quick actions</button>
-            <ul class="dropdown-menu dropdown-menu-end">
-              <li>
-                {% if c.resume_filename %}
-                <form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
-                  <button class="dropdown-item" name="action" value="resume_converter"><i class="bi bi-file-earmark-arrow-up me-2"></i>Resume Converter</button>
-                </form>
-                {% else %}<span class="dropdown-item-text small text-muted">No saved resume to convert</span>{% endif %}
-              </li>
-              <li><hr class="dropdown-divider"></li>
-              {% if c.is_internal %}
-              {% if m.stage == 'Assigned' %}
-              <li><span class="dropdown-item-text small text-muted"><i class="bi bi-check2-circle me-2"></i>Already assigned to this JD</span></li>
-              {% elif job.status == 'Open' %}
-              <li><form method="post" action="{{ url_for('jobs.assign_internal', job_id=job.id, cand_id=c.id) }}">{{ csrf() }}
-                <button class="dropdown-item"><i class="bi bi-person-check me-2"></i>Assign directly (internal)</button>
-              </form></li>
-              {% endif %}
-              <li><span class="dropdown-item-text small text-muted">Internal employees skip AI screening,<br>interviews and status emails.</span></li>
-              {% else %}
-              {% for action in quick_action_stages %}
-              <li><form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
-                <button class="dropdown-item" name="action" value="{{ action }}"><i class="bi bi-envelope me-2"></i>{{ action }} · preview email</button>
-              </form></li>
-              {% endfor %}
-              <li><form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
-                <button class="dropdown-item" name="action" value="interview"><i class="bi bi-camera-video me-2"></i>Interview · create link &amp; preview email</button>
-              </form></li>
-              {% endif %}
-            </ul>
-          </div>
+          {{ quick_actions(m, quick_action_stages, request.full_path) }}
         </td>
       </tr>
     {% else %}

@@ -1,0 +1,10 @@
+Subject: Your application for {{ job_title }} is being reviewed
+
+Hello {{ first_name }},
+
+Thank you for applying for {{ job_title }}{% if company %} at {{ company }}{% endif %}. Your application has moved to screening: our team is reviewing your profile against the role.
+
+We'll be in touch with the next steps soon. If anything in your profile has changed, such as your notice period or availability, just reply to this email.
+
+Regards,
+{{ sender_name }}

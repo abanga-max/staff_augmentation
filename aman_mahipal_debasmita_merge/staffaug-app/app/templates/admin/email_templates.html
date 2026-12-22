@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Email templates{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <h3 class="page-title mb-0">Candidate email templates</h3>
+  <div class="text-muted small">One email per status. When TA moves a candidate to a status from <b>Quick actions</b>, this
+    text fills the email preview; TA can still edit it before sending.</div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-3">
+    <div class="card p-2">
+      <nav class="nav nav-pills flex-column gap-1">
+        {% for s in stages %}
+        <a class="nav-link d-flex align-items-center {{ 'active' if s.slug == current.slug }}" href="{{ url_for('admin.email_templates', t=s.slug) }}">
+          {{ s.label }}
+          {% if s.customised %}<span class="badge rounded-pill text-bg-warning ms-auto" title="Changed from the default">edited</span>{% endif %}
+        </a>
+        {% endfor %}
+      </nav>
+    </div>
+    <div class="card p-3 mt-3 small">
+      <div class="fw-semibold mb-1">Placeholders</div>
+      <div class="text-muted mb-2">Type them exactly as shown; they're replaced for each candidate.</div>
+      {% for key, label in placeholders.items() %}
+      <div class="mb-1"><code>{{ '{{ ' ~ key ~ ' }}' }}</code><div class="text-muted">{{ label }}</div></div>
+      {% endfor %}
+      <div class="text-muted mt-2">Optional text: <code>{{ '{% if company %} at {{ company }}{% endif %}' }}</code></div>
+    </div>
+  </div>
+  <div class="col-lg-9">
+    <form method="post" action="{{ url_for('admin.email_template_save', slug=current.slug) }}" class="card p-3">{{ csrf() }}
+      <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <h5 class="fw-bold mb-0"><i class="bi bi-envelope"></i> {{ current.label }} <span class="text-muted fw-normal fs-6">· sent when the stage changes to <b>{{ current.stage }}</b></span></h5>
+        {% if current.customised %}<span class="badge text-bg-warning">Edited</span>{% else %}<span class="badge text-bg-light border">Default text</span>{% endif %}
+      </div>
+      <label for="source" class="form-label small text-muted mb-1">First line <code>Subject: …</code>, then a blank line, then the message.</label>
+      <textarea id="source" name="source" class="form-control font-monospace" rows="16" maxlength="20000" spellcheck="true">{{ current.source }}</textarea>
+      {% if error %}<div class="alert alert-danger small mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> {{ error }}</div>{% endif %}
+      <div class="d-flex gap-2 mt-3">
+        <button class="btn btn-primary" name="action" value="save"><i class="bi bi-check2"></i> Save</button>
+        {% if current.customised %}
+        <button class="btn btn-outline-secondary" name="action" value="reset" formnovalidate
+                onclick="return confirm('Replace your version with the default text?');"><i class="bi bi-arrow-counterclockwise"></i> Reset to default</button>
+        {% endif %}
+      </div>
+    </form>
+    {% if preview %}
+    <div class="card p-3 mt-3">
+      <div class="small text-muted mb-2">Preview with sample details ({{ sample.candidate_name }}, {{ sample.job_title }})</div>
+      <div class="border rounded p-3 bg-light">
+        <div class="small text-muted">Subject</div>
+        <div class="fw-semibold mb-2">{{ preview[0] }}</div>
+        <div style="white-space:pre-wrap">{{ preview[1] }}</div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

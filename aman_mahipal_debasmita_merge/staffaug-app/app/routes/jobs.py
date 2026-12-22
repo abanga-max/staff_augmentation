@@ -1,6 +1,7 @@
 import csv
 import io
 import secrets
+from urllib.parse import urlparse
 
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
@@ -169,10 +170,10 @@ def assign_internal(job_id, cand_id):
     if not cand.is_internal:
         flash(f"{cand.full_name} is an external candidate. External candidates go through screening and "
               "interviews before they can be hired.", "warning")
-        return redirect(url_for("jobs.detail", job_id=job.id))
+        return redirect(_back(job))
     if job.status != "Open":
         flash(f"This JD is {job.status.lower()}. Reopen it before assigning anyone.", "warning")
-        return redirect(url_for("jobs.detail", job_id=job.id))
+        return redirect(_back(job))
     match = MatchResult.query.filter_by(job_id=job.id, candidate_id=cand.id).first()
     if not match:
         res = score_candidate(cand, job)
@@ -187,7 +188,7 @@ def assign_internal(job_id, cand_id):
     audit("internal_assign", f"Internal candidate #{cand.id} {cand.full_name} assigned to JD #{job.id}", commit=False)
     db.session.commit()
     flash(f"{cand.full_name} assigned to {job.title} and taken off the bench.", "success")
-    return redirect(request.referrer or url_for("jobs.detail", job_id=job.id))
+    return redirect(_back(job))
 
 
 @bp.route("/<int:job_id>/search", methods=["POST"])
@@ -229,37 +230,29 @@ def update_match(job_id, match_id):
     return redirect(request.referrer or url_for("jobs.detail", job_id=job_id))
 
 
+def _safe_path(value):
+    """A path on this site to return to, or None (never another site: no scheme, host or '//')."""
+    value = (value or "").strip()
+    if not value.startswith("/") or value.startswith("//") or "\\" in value or urlparse(value).netloc:
+        return None
+    return value[:1000]
+
+
+def _back(job):
+    """Where to return after a quick action: the page it was started from (JD page or Applications)."""
+    return _safe_path(request.form.get("next") or request.args.get("next")) or url_for("jobs.detail", job_id=job.id)
+
+
 def _status_email(candidate, job, stage, interview_link=None):
-    subject = f"Update on your application for {job.title}"
-    if interview_link:
-        update = (
-            f"We'd like you to complete an interview for {job.title}. "
-            f"Use your personal interview link:\n{interview_link}"
-        )
-    else:
-        updates = {
-            "Screening": f"Your application for {job.title} is now in screening.",
-            "Shortlisted": f"You have been shortlisted for {job.title}. Our team will be in touch about next steps.",
-            "Offered": f"Your application for {job.title} has progressed to the offer stage. Our team will contact you with details.",
-            "Hired": f"We're pleased to confirm your selection for {job.title}. Our team will share the next steps.",
-            "Rejected": f"After reviewing your application for {job.title}, we will not be progressing further for this role.",
-            "On Hold": f"Your application for {job.title} is currently on hold. We will share an update when we have one.",
-        }
-        update = updates.get(stage, f"Your application for {job.title} has an update: {stage}.")
-    body = (
-        f"Hello {candidate.full_name},\n\n"
-        f"{update}\n\n"
-        "If you have questions, please reply to this email.\n\n"
-        "Regards,\nTalent Acquisition Team"
-    )
-    return subject, body
+    from ..services.email_templates import status_email
+    return status_email(candidate, job, stage, interview_link)
 
 
 def _render_action_email_preview(job, match, stage, interview_link=None, draft_id=None, subject=None, body=None):
     drafts = session.get(_EMAIL_DRAFTS_KEY, {})
     if draft_id is None:
         draft_id = secrets.token_urlsafe(16)
-        drafts[draft_id] = {"job_id": job.id, "match_id": match.id, "stage": stage}
+        drafts[draft_id] = {"job_id": job.id, "match_id": match.id, "stage": stage, "next": _back(job)}
         session[_EMAIL_DRAFTS_KEY] = dict(list(drafts.items())[-3:])
     if subject is None or body is None:
         subject, body = _status_email(match.candidate, job, stage, interview_link)
@@ -272,6 +265,7 @@ def _render_action_email_preview(job, match, stage, interview_link=None, draft_i
         draft_id=draft_id,
         subject=subject,
         body=body,
+        back_url=drafts.get(draft_id, {}).get("next") or _back(job),
         mail_configured=smtp_is_configured(),
         mail_sender=current_app.config.get("MAIL_DEFAULT_SENDER", ""),
     )
@@ -281,10 +275,10 @@ def _start_match_action(job, match, action):
     if match.candidate.is_internal:
         flash(f"{match.candidate.full_name} is an internal employee: no screening, interview or status email is "
               "needed. Use Assign directly instead.", "info")
-        return redirect(url_for("jobs.detail", job_id=job.id))
+        return redirect(_back(job))
     if not match.candidate.email:
         flash(f"{match.candidate.full_name} has no email address. Add one before taking this action.", "warning")
-        return redirect(url_for("jobs.detail", job_id=job.id))
+        return redirect(_back(job))
 
     interview_link = None
     if action == "interview":
@@ -297,12 +291,12 @@ def _start_match_action(job, match, action):
             invitation = interview_client.invite(job, match.candidate.full_name, match.candidate.email)
         except interview_client.AgentError as error:
             flash(f"Could not create an interview invitation: {error}", "danger")
-            return redirect(url_for("jobs.detail", job_id=job.id))
+            return redirect(_back(job))
         interview_link = invitation.get("interview_link")
         if not interview_link:
             current_app.logger.error("Interview service returned no link for JD %s / match %s", job.id, match.id)
             flash("The interview service did not return an invitation link. No stage was changed.", "danger")
-            return redirect(url_for("jobs.detail", job_id=job.id))
+            return redirect(_back(job))
         stage = "Interview"
     else:
         stage = action
@@ -321,7 +315,7 @@ def match_quick_action(job_id, match_id):
     if action == "resume_converter":
         if not match.candidate.resume_filename:
             flash(f"{match.candidate.full_name} has no saved resume to convert.", "warning")
-            return redirect(url_for("jobs.detail", job_id=job.id))
+            return redirect(_back(job))
         return redirect(url_for("resume_converter.index", candidate_id=match.candidate_id))
     if action not in QUICK_ACTION_STAGES and action != "interview":
         abort(400)
@@ -340,13 +334,14 @@ def confirm_match_action(job_id, match_id):
     draft = drafts.get(draft_id)
     if not draft or draft.get("job_id") != job.id or draft.get("match_id") != match.id:
         flash("That email preview expired. Please start the action again.", "warning")
-        return redirect(url_for("jobs.detail", job_id=job.id))
+        return redirect(_back(job))
     stage = draft.get("stage")
+    back = _safe_path(draft.get("next")) or _back(job)
     if stage not in QUICK_ACTION_STAGES and stage != "Interview":
         abort(400)
     if not match.candidate.email:
         flash("The candidate no longer has an email address. Update the profile and try again.", "warning")
-        return redirect(url_for("jobs.detail", job_id=job.id))
+        return redirect(_back(job))
 
     subject = (request.form.get("subject") or "").strip()[:200]
     body = (request.form.get("body") or "").strip()[:20000]
@@ -371,7 +366,7 @@ def confirm_match_action(job_id, match_id):
     drafts.pop(draft_id, None)
     session[_EMAIL_DRAFTS_KEY] = drafts
     flash(f"Email sent to {match.candidate.email}; JD stage updated to {stage}.", "success")
-    return redirect(url_for("jobs.detail", job_id=job.id))
+    return redirect(back)
 
 
 @bp.route("/<int:job_id>/export.csv")

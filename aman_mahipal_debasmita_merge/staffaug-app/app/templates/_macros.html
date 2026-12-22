@@ -26,3 +26,50 @@
 {% if c.is_internal %}<span class="badge kind-badge kind-internal" title="Internal employee"><i class="bi bi-building"></i> Internal</span>{% if bench and c.on_bench %} <span class="badge kind-badge kind-bench" title="Available for assignment"><i class="bi bi-hourglass-split"></i> On bench</span>{% endif %}
 {%- else %}<span class="badge kind-badge kind-external" title="External candidate"><i class="bi bi-globe2"></i> External</span>{% endif %}
 {%- endmacro %}
+
+{# Quick actions for one candidate on one JD (a MatchResult). Used on the JD page and on Applications.
+   `next_url` is where to come back to after the action (a path on this site). #}
+{% macro quick_actions(m, stages, next_url) -%}
+{% set c = m.candidate %}{% set job = m.job %}
+<div class="dropdown">
+  {# "fixed" lets the menu float above the table instead of being cut off by its scroll area #}
+  <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"
+          data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">Quick actions</button>
+  <ul class="dropdown-menu dropdown-menu-end shadow">
+    <li>
+      {% if c.resume_filename %}
+      <form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button class="dropdown-item" name="action" value="resume_converter"><i class="bi bi-file-earmark-arrow-up me-2"></i>Resume Converter</button>
+      </form>
+      {% else %}<span class="dropdown-item-text small text-muted">No saved resume to convert</span>{% endif %}
+    </li>
+    <li><hr class="dropdown-divider"></li>
+    {% if c.is_internal %}
+    {% if m.stage == 'Assigned' %}
+    <li><span class="dropdown-item-text small text-muted"><i class="bi bi-check2-circle me-2"></i>Already assigned to this JD</span></li>
+    {% elif job.status == 'Open' %}
+    <li><form method="post" action="{{ url_for('jobs.assign_internal', job_id=job.id, cand_id=c.id) }}">{{ csrf() }}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button class="dropdown-item"><i class="bi bi-person-check me-2"></i>Assign directly (internal)</button>
+    </form></li>
+    {% endif %}
+    <li><span class="dropdown-item-text small text-muted">Internal employees skip AI screening,<br>interviews and status emails.</span></li>
+    {% else %}
+    <li><h6 class="dropdown-header">Move to stage · email preview</h6></li>
+    {% for action in stages %}
+    <li><form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button class="dropdown-item {{ 'active' if m.stage == action }}" name="action" value="{{ action }}">
+        <i class="bi bi-{{ 'check2' if m.stage == action else 'envelope' }} me-2"></i>{{ action }}{% if m.stage == action %} <span class="small">(current)</span>{% endif %}</button>
+    </form></li>
+    {% endfor %}
+    <li><hr class="dropdown-divider"></li>
+    <li><form method="post" action="{{ url_for('jobs.match_quick_action', job_id=job.id, match_id=m.id) }}">{{ csrf() }}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button class="dropdown-item" name="action" value="interview"><i class="bi bi-camera-video me-2"></i>Interview · create link &amp; preview email</button>
+    </form></li>
+    {% endif %}
+  </ul>
+</div>
+{%- endmacro %}

@@ -1,0 +1,12 @@
+Subject: Welcome aboard: {{ job_title }}
+
+Hello {{ first_name }},
+
+Congratulations! We're pleased to confirm your selection for {{ job_title }}{% if company %} at {{ company }}{% endif %}.
+
+Our team will share your joining date, onboarding steps and the documents we need from you. If you have any questions before then, reply to this email.
+
+We look forward to working with you.
+
+Regards,
+{{ sender_name }}

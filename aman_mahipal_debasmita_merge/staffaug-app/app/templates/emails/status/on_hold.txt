@@ -1,0 +1,10 @@
+Subject: Update on your application for {{ job_title }}
+
+Hello {{ first_name }},
+
+Thank you for your patience. Your application for {{ job_title }}{% if company %} at {{ company }}{% endif %} is currently on hold while we finalise the requirements for this role.
+
+Your application remains active, and we'll update you as soon as we have news. If your availability changes in the meantime, please reply to this email.
+
+Regards,
+{{ sender_name }}

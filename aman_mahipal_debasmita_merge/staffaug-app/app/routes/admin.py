@@ -310,6 +310,49 @@ def ai_settings():
                            efforts=ai.EFFORT_CHOICES)
 
 
+# ---------------- Candidate email templates ----------------
+@bp.route("/email-templates")
+def email_templates():
+    from ..services import email_templates as et
+    stages = [{"stage": stage, "slug": slug, "label": label, "source": et.get_source(stage),
+               "customised": et.is_customised(stage)} for stage, (slug, label) in et.STATUS_TEMPLATES.items()]
+    selected = request.args.get("t") or stages[0]["slug"]
+    current = next((s for s in stages if s["slug"] == selected), stages[0])
+    preview, error = None, None
+    try:
+        preview = et.render_source(current["source"], et.SAMPLE_CONTEXT)
+    except Exception as exc:  # a stored template that no longer renders
+        error = str(exc)
+    return render_template("admin/email_templates.html", stages=stages, current=current, preview=preview,
+                           error=error, placeholders=et.PLACEHOLDERS, sample=et.SAMPLE_CONTEXT)
+
+
+@bp.route("/email-templates/<slug>", methods=["POST"])
+def email_template_save(slug):
+    from ..services import email_templates as et
+    stage = next((s for s, (sl, _) in et.STATUS_TEMPLATES.items() if sl == slug), None)
+    if not stage:
+        return redirect(url_for("admin.email_templates"))
+    if request.form.get("action") == "reset":
+        et.reset(stage)
+        audit("email_template_reset", f"{stage} email reset to default")
+        flash(f"The {stage} email is back to the default text.", "success")
+        return redirect(url_for("admin.email_templates", t=slug))
+    source = (request.form.get("source") or "")[:20000]
+    problem = et.validate(source)
+    if problem:
+        flash(f"Not saved. {problem}", "danger")
+        stages = [{"stage": s, "slug": sl, "label": lb, "source": source if sl == slug else et.get_source(s),
+                   "customised": et.is_customised(s)} for s, (sl, lb) in et.STATUS_TEMPLATES.items()]
+        current = next(s for s in stages if s["slug"] == slug)
+        return render_template("admin/email_templates.html", stages=stages, current=current, preview=None,
+                               error=problem, placeholders=et.PLACEHOLDERS, sample=et.SAMPLE_CONTEXT), 400
+    et.save(stage, source)
+    audit("email_template_save", f"{stage} email template updated")
+    flash(f"{stage} email saved. It's used the next time a candidate is moved to {stage}.", "success")
+    return redirect(url_for("admin.email_templates", t=slug))
+
+
 # ---------------- Audit log ----------------
 @bp.route("/audit")
 def audit_log():

@@ -49,6 +49,8 @@ class Config:
     MAIL_USE_TLS = os.environ.get("MAIL_USE_TLS", "true").strip().lower() in {"1", "true", "yes", "on"}
     MAIL_USE_SSL = os.environ.get("MAIL_USE_SSL", "false").strip().lower() in {"1", "true", "yes", "on"}
     MAIL_TIMEOUT = int(os.environ.get("MAIL_TIMEOUT", 20))
+    # Signature at the end of candidate status emails ({{ sender_name }} in the email templates).
+    MAIL_SIGNATURE = os.environ.get("MAIL_SIGNATURE", "Talent Acquisition Team")
     # Matching
     MIN_MATCH_SCORE = int(os.environ.get("MIN_MATCH_SCORE", 30))
     EXTERNAL_RESULTS_PER_SOURCE = int(os.environ.get("EXTERNAL_RESULTS_PER_SOURCE", 10))

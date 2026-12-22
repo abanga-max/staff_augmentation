@@ -40,9 +40,12 @@ are only offered for external candidates. Use **Put on bench** on the profile wh
 
 ### Applications
 
-**Applications** in the sidebar lists everyone who applied through the careers page, with the job they applied
-for, newest first, filterable by job, stage and internal/external. The sidebar badge counts applications still
-at the *Applied* stage.
+**Applications** in the sidebar lists every candidate on every job: careers-page applicants first (newest
+first), then candidates found by a JD search or added by TA. Tabs switch between *All candidates*, *Applied via
+careers page* and *Found by search / added*; filter by job, stage, name/skill and internal/external. Each row
+has the same **Quick actions** as the JD page (stage + email preview, interview, assign directly for internal
+employees, Resume Converter); after an action you come back to Applications with your filters kept. The sidebar
+badge counts applications still at the *Applied* stage.
 
 When the AI interviews are on, the sidebar also has **Interview pipeline** (`/interviews/applications`): every
 candidate in any job's pipeline, from the careers page or a candidate search, with their interview, score,
@@ -61,6 +64,17 @@ stage, or create an interview invitation (external candidates), or assign the ca
 successful email send updates that match's stage; cancelling or a delivery failure leaves the stage unchanged.
 Resume Converter does not email the candidate. Interview invitations require the interview service to be
 configured and running.
+
+### Candidate email templates
+
+Each status has its own email: Screening, Shortlisted, Interview invitation, Offer, Hired, Not selected and On
+hold. The defaults are text files in `app/templates/emails/status/` (first line `Subject: ...`, a blank line,
+then the message). Administrators can change any of them under **Administration → Email Templates**, with a live
+preview and a list of placeholders (`{{ first_name }}`, `{{ job_title }}`, `{{ company }}`,
+`{{ interview_link }}` …); **Reset to default** returns to the file. The chosen template fills the email preview,
+where TA can still edit that one email before sending. `MAIL_SIGNATURE` in `.env` sets the signature
+(`{{ sender_name }}`). Edited templates are rendered in a sandbox, and a template that stops working falls back
+to the default text so emails never fail because of it.
 
 Set `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_DEFAULT_SENDER` in `.env` to
 configure SMTP. Use `MAIL_USE_TLS=true` for STARTTLS, or `MAIL_USE_SSL=true` for implicit TLS (not both).

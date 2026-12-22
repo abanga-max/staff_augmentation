@@ -45,6 +45,7 @@
         <li><a class="nav-link {{ 'active' if ep.startswith('admin.user') }}" href="{{ url_for('admin.users') }}"><i class="bi bi-person-gear"></i> Users &amp; TA Accounts</a></li>
         <li><a class="nav-link {{ 'active' if ep == 'admin.sources' }}" href="{{ url_for('admin.sources') }}"><i class="bi bi-plug"></i> Candidate Sources</a></li>
         <li><a class="nav-link {{ 'active' if ep == 'admin.ai_settings' }}" href="{{ url_for('admin.ai_settings') }}"><i class="bi bi-stars"></i> AI Matching</a></li>
+        <li><a class="nav-link {{ 'active' if ep.startswith('admin.email_template') }}" href="{{ url_for('admin.email_templates') }}"><i class="bi bi-envelope-paper"></i> Email Templates</a></li>
         <li><a class="nav-link {{ 'active' if ep == 'admin.audit_log' }}" href="{{ url_for('admin.audit_log') }}"><i class="bi bi-journal-text"></i> Audit Log</a></li>
         {% endif %}
         {% endif %}

@@ -1,0 +1,10 @@
+Subject: You've been shortlisted for {{ job_title }}
+
+Hello {{ first_name }},
+
+Good news: you have been shortlisted for {{ job_title }}{% if company %} at {{ company }}{% endif %}{% if location %} ({{ location }}){% endif %}.
+
+Our team will contact you shortly to arrange the next step. To help us move quickly, please reply with your availability over the next few days.
+
+Regards,
+{{ sender_name }}
